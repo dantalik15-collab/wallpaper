@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Lunarion · Адаптивный макет</title>
+<link rel="stylesheet" href="style.css">
+<body>
+<script src="icons.js"></script>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 64 58" width="46" height="42" aria-hidden="true">
+      <defs><linearGradient id="moon" x2=".6" y2="1"><stop stop-color="#f8edff"/><stop offset="1" stop-color="#9656fb"/></linearGradient></defs>
+      <path d="M37 3a26 26 0 1 0 17 37A23 23 0 0 1 37 3" fill="url(#moon)"/>
+      <path d="M46 7q0 11 10 11-10 0-10 11 0-11-10-11 10 0 10-11" fill="#e1c0ff"/>
+      <path d="M11 36C-17 55 27 47 51 34Q70 23 53 24" fill="none" stroke="#c38aff" stroke-width="3.3" stroke-linecap="round"/>
+    </svg>
+    Lunarion
+  </div>
+  <div id="caption"></div>
+  <div class="windows">
+    <span>─</span>
+    <button id="restore" title="Развернуть или восстановить окно" aria-label="Развернуть или восстановить окно"><svg width="16" height="16" fill="none" stroke="currentColor"><path d="M5 4V2h9v9h-2M2 5h9v9H2z"/></svg></button>
+    <span>✕</span>
+  </div>
+</header>
+<div id="workspace">
+  <nav></nav>
+  <main id="library">
+    <section class="collection">
+      <div class="row heading"><h1 id="page"></h1><button class="primary" data-act="add">[Plus] Добавить</button></div>
+      <div class="tools row">
+        <label class="field">[Search]<input type="search" placeholder="Поиск обоев" aria-label="Поиск обоев"></label>
+        <label class="field">[ListFilter]<select id="filter" aria-label="Фильтр"><option>Все обои</option><option>Сцена</option><option>Видео</option><option>Изображение</option></select></label>
+        <button id="drawer" data-act="drawer" title="Свойства обоев">[PanelRight]</button>
+      </div>
+      <div id="gallery"><div id="tiles"></div></div>
+      <div class="row footer">
+        <label class="field">[Monitor]<select id="display" aria-label="Монитор"><option>Монитор 1</option><option>Монитор 2</option></select></label>
+        <strong id="active"></strong><small id="status"></small>
+        <button data-act="pause" title="Воспроизведение">[Pause]</button>
+        <button data-act="mute" title="Звук">[VolumeX]</button>
+        <button data-act="settings" title="Производительность">[SlidersHorizontal]</button>
+      </div>
+    </section>
+    <aside id="properties"></aside>
+  </main>
+  <main id="settings" hidden></main>
+  <main id="editor" hidden></main>
+</div>
+<dialog id="preview"></dialog>
+<dialog id="notice"></dialog>
+<script src="app.js"></script>
+</body>
+</html>
