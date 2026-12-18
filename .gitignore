@@ -1,0 +1,26 @@
+# Local IDE state
+.vs/
+.idea/
+*.user
+*.suo
+
+# CMake and Visual Studio build products
+/build/
+/out/
+/artifacts/
+CMakeUserPresets.json
+CMakeFiles/
+CMakeCache.txt
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+*.pdb
+*.ilk
+
+# Local test media and performance traces
+/local-media/
+*.etl
+*.dmp
+Thumbs.db
+Desktop.ini
