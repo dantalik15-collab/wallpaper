@@ -1,0 +1,31 @@
+name: Lunarion Windows x64
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test with MSVC
+        shell: pwsh
+        run: ./build.ps1
+      - name: Upload portable Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lunarion-win-x64
+          path: |
+            artifacts/Lunarion/Lunarion.Core.exe
+            artifacts/Lunarion/quickstart.md
+          if-no-files-found: error
+          retention-days: 30
