@@ -3,16 +3,24 @@
         Width="1320" Height="830" MinWidth="640" MinHeight="460" WindowStartupLocation="CenterScreen"
         FontFamily="Segoe UI" FontSize="14" Background="#0E0E15" Foreground="#F4F3FC"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" AllowDrop="True"
-        DragOver="DragFiles" Drop="DropFiles" PreviewKeyDown="Keys" SizeChanged="Resize" StateChanged="StateChange">
+        DragOver="DragFiles" Drop="DropFiles" PreviewKeyDown="Keys" StateChanged="StateChange">
  <WindowChrome.WindowChrome>
   <WindowChrome CaptionHeight="46" GlassFrameThickness="0" ResizeBorderThickness="6" CornerRadius="0" UseAeroCaptionButtons="False"/>
  </WindowChrome.WindowChrome>
- <Grid x:Name="Frame">
+ <Grid x:Name="Frame" SizeChanged="Resize" Background="#0E0E15">
   <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition/></Grid.RowDefinitions>
   <Border Background="#111119" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
    <DockPanel LastChildFill="False">
     <StackPanel Orientation="Horizontal" Margin="18,0">
-     <Image Source="lunarion.ico" Width="39" Height="39" RenderOptions.BitmapScalingMode="HighQuality"/>
+     <Viewbox Width="43" Height="39">
+      <Canvas Width="64" Height="58">
+       <Path Style="{x:Null}" Data="M37,3 A26,26 0 1 0 54,40 A23,23 0 0 1 37,3">
+        <Path.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".6,1"><GradientStop Color="#F8EDFF" Offset="0"/><GradientStop Color="#9656FB" Offset="1"/></LinearGradientBrush></Path.Fill>
+       </Path>
+       <Path Style="{x:Null}" Data="M46,7 Q46,18 56,18 Q46,18 46,29 Q46,18 36,18 Q46,18 46,7" Fill="#E1C0FF"/>
+       <Path Style="{x:Null}" Data="M11,36 C-17,55 27,47 51,34 Q70,23 53,24" Stroke="#C38AFF" StrokeThickness="3.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+      </Canvas>
+     </Viewbox>
      <TextBlock Text="Lunarion" FontSize="22" FontWeight="Bold" Margin="9,0" VerticalAlignment="Center"/>
     </StackPanel>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
@@ -126,7 +134,7 @@
           <Path x:Name="PreviewIcon" Data="{StaticResource Play}" Stroke="White" Fill="White"/>
          </Button>
         </Grid>
-        <TextBlock Text="{Binding Issue}" Foreground="#FFA897" TextWrapping="Wrap"/>
+        <TextBlock Text="{Binding Issue}" x:Name="Problem" Foreground="#FFA897" TextWrapping="Wrap"/>
         <DockPanel Margin="0,5,0,0">
          <TextBlock Text="{Binding Duration}" DockPanel.Dock="Right" Foreground="{StaticResource Lav}"/>
          <TextBlock Text="{Binding Origin}" Style="{StaticResource Small}"/>

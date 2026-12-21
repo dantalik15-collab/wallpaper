@@ -24,11 +24,19 @@ namespace Lunarion
                 }
                 async Task Shot(string name, int width, int height)
                 {
-                    Width = width; Height = height;
+                    // The virtual monitor on hosted runners may cap the HWND at 1044 px.
+                    // Arrange the real client grid at the requested logical size.
+                    Frame.Width = width; Frame.Height = height;
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                     UpdateLayout();
-                    var target = new RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
-                    target.Render(this);
+                    Check(Frame.ActualWidth == width && Frame.ActualHeight == height, name + " dimensions");
+                    if (section == "All")
+                    {
+                        int row = cards.TakeWhile(c => c.TranslatePoint(new Point(), Tiles).Y < Tiles.ItemHeight).Count();
+                        Check(row == columns, $"Rendered row {row} of {columns} columns, width {Scroller.ViewportWidth}");
+                    }
+                    var target = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+                    target.Render(Frame);
                     var encoder = new PngBitmapEncoder();
                     encoder.Frames.Add(BitmapFrame.Create(target));
                     using (var file = File.Create(Path.Combine(directory, name + ".png"))) encoder.Save(file);
@@ -51,6 +59,8 @@ namespace Lunarion
                 Check(cards.Count == 1 && selected.Title == "Токио", "Search");
                 Search.Clear();
                 SelectItem(catalog.Items.First(), true);
+                await Shot("compact", 1024, 640);
+                Check(columns == 2 && Pane.IsVisible, $"Compact layout, columns = {columns}");
                 await Shot("library", 1280, 720);
                 Check(columns == 3 && Pane.IsVisible, $"Window layout, columns = {columns}");
                 await Shot("large", 1920, 1080);

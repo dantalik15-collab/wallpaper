@@ -54,6 +54,7 @@ namespace Lunarion
                     Sync();
                     statusTimer.Start();
                 }
+                if (smoke) Sync();
                 OpenSection("All");
                 if (catalog.Recovered) Notify("Повреждённый список сохранён с расширением .bak");
             };
@@ -86,8 +87,8 @@ namespace Lunarion
         void Resize(object sender, SizeChangedEventArgs e) { if (IsLoaded) Adapt(); }
         void Adapt()
         {
-            bool compact = ActualWidth < 1280;
-            bool overlay = ActualWidth < 1020;
+            bool compact = Frame.ActualWidth < 1280;
+            bool overlay = Frame.ActualWidth < 1020;
             NavWidth.Width = new GridLength(compact ? 69 : 200);
             foreach (var b in Navigation.Children.OfType<Button>().Append(Preferences))
             {
@@ -95,7 +96,7 @@ namespace Lunarion
                 label.Visibility = ShowIf(!compact);
                 b.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
             }
-            ScreenText.Visibility = SortText.Visibility = ShowIf(ActualWidth >= 1120);
+            ScreenText.Visibility = SortText.Visibility = ShowIf(Frame.ActualWidth >= 1120);
             bool opened = drawer && selected != null && section != "Settings";
             Pane.Visibility = ShowIf(opened);
             Drawer.IsEnabled = selected != null;
@@ -103,14 +104,15 @@ namespace Lunarion
             Grid.SetColumn(Pane, overlay ? 0 : 1);
             Grid.SetColumnSpan(Pane, overlay ? 2 : 1);
             Shade.Visibility = ShowIf(overlay && opened);
-            Pane.Width = ActualWidth >= 1560 ? 364 : 318;
+            Pane.Width = Frame.ActualWidth >= 1560 ? 364 : 318;
             PreviewBox.Height = (Pane.Width - 34) * 9 / 16;
         }
         void LayoutCards()
         {
             if (Scroller.ActualWidth < 10) return;
-            double area = Scroller.ActualWidth - 11;
-            columns = Math.Max(1, Math.Min(6, (int)(area / (ActualWidth < 1480 ? 215 : 275))));
+            // Reserve the platform scrollbar even before WPF has measured the first row.
+            double area = Math.Max(1, Scroller.ActualWidth - Math.Max(20, SystemParameters.VerticalScrollBarWidth + 3));
+            columns = Math.Max(1, Math.Min(6, (int)(area / (Frame.ActualWidth < 1480 ? 215 : 275))));
             Tiles.ItemWidth = Math.Floor(area / columns);
             Tiles.ItemHeight = Math.Round((Tiles.ItemWidth - 14) * 9 / 16) + 60;
             LoadVisible();
@@ -307,7 +309,7 @@ namespace Lunarion
         }
         void Sync()
         {
-            if (smoke || closed) return;
+            if (closed) return;
             status = Core.State();
             bool connected = status.HasFlag(Status.Connected);
             bool video = status.HasFlag(Status.Video);
