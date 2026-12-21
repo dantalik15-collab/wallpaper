@@ -23,6 +23,40 @@ ULONGLONG cpuTime() {
     return ticks(kernel) + ticks(user);
 }
 
+std::wstring memorySnapshot() {
+    // PROCESS_MEMORY_COUNTERS_EX2 layout for SDKs that only declare EX.
+    // Older systems may reject the larger size or fill only the EX prefix.
+    struct ExtendedCounters {
+        PROCESS_MEMORY_COUNTERS_EX base{};
+        SIZE_T privateWorkingSet{SIZE_MAX};
+        ULONG64 sharedCommit{};
+    } data;
+    auto read = [&](DWORD size) {
+        data.base.cb = size;
+        return GetProcessMemoryInfo(GetCurrentProcess(),
+            reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&data), size);
+    };
+    const bool extended = read(sizeof(data)) && data.base.cb == sizeof(data);
+    if (!extended && !read(sizeof(data.base))) return L"Память — нет данных\n";
+    auto mib = [](SIZE_T bytes) { return number(bytes / 1048576.0) + L" МиБ\n"; };
+    std::wstring text = L"Память перед запуском счётчиков GPU\n";
+    if (extended && data.privateWorkingSet <= data.base.WorkingSetSize)
+        text += L"Частный рабочий набор — " + mib(data.privateWorkingSet);
+    text += L"Весь рабочий набор — " + mib(data.base.WorkingSetSize);
+    text += L"Частная выделенная память — " + mib(data.base.PrivateUsage);
+    return text;
+}
+
+std::wstring frameDelta(std::optional<ULONGLONG> first, std::optional<ULONGLONG> last,
+                        double seconds = 0) {
+    if (!first || !last) return L"нет данных";
+    if (*last < *first) return L"счётчик сброшен";
+    const auto count = *last - *first;
+    auto text = std::to_wstring(count);
+    if (seconds > 0) text += L" (" + number(static_cast<double>(count) / seconds) + L" кадр/с)";
+    return text;
+}
+
 // Look only at this process. Windows may expose multiple VideoDecode engines.
 // Report the busiest engine rather than summing percentages across adapters.
 std::wstring videoDecode(PDH_HCOUNTER counter) {
@@ -54,7 +88,7 @@ std::wstring videoInfo(const wchar_t* path) {
     ComPtr<IMFSourceReader> reader;
     ComPtr<IMFMediaType> type;
     if (FAILED(MFCreateSourceReaderFromURL(path, nullptr, &reader)) ||
-        FAILED(reader->GetNativeMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, &type)))
+        FAILED(reader->GetNativeMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM), 0, &type)))
         return L"Сведения о видео недоступны";
     GUID subtype{};
     type->GetGUID(MF_MT_SUBTYPE, &subtype);
@@ -71,44 +105,44 @@ std::wstring videoInfo(const wchar_t* path) {
     return text;
 }
 
-void Diagnostics::start(ULONG frames) {
+void Diagnostics::start(const Player& player) {
     cancel();
+    memory_ = memorySnapshot();
+    const auto setupStart = Clock::now();
     if (PdhOpenQueryW(nullptr, 0, &query_) == ERROR_SUCCESS) {
         if (PdhAddEnglishCounterW(query_, L"\\GPU Engine(*)\\Utilization Percentage", 0, &decode_) ||
             PdhCollectQueryData(query_)) {
             cancel();
         }
     }
-    framesStart_ = frames;
+    // PDH can take hundreds of milliseconds on first use. Exclude that
+    // time from both the frame delta and the clock used to calculate FPS.
+    setupMs_ = std::chrono::duration<double, std::milli>(Clock::now() - setupStart).count();
     cpuStart_ = cpuTime();
-    startMs_ = GetTickCount64();
+    framesStart_ = player.frameStats();
+    start_ = Clock::now();
     measuring_ = true;
 }
 
-std::wstring Diagnostics::finish(ULONG frames) {
-    const auto elapsed = GetTickCount64() - startMs_;
+std::wstring Diagnostics::finish(const Player& player) {
+    const auto frames = player.frameStats();
+    const double elapsed = std::chrono::duration<double>(Clock::now() - start_).count();
     const auto cpu = cpuTime();
     const auto threads = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
-    std::wstring text = L"Процесс Lunarion.Core.exe за " + number(elapsed / 1000.0) + L" с\n";
-    if (threads && elapsed && cpu >= cpuStart_)
-        text += L"Средняя загрузка ЦП — " + number((cpu - cpuStart_) / (100.0 * elapsed * threads), 2) + L" %\n";
+    std::wstring text = L"Процесс Lunarion.Core.exe за " + number(elapsed, 2) + L" с\n";
+    if (threads && elapsed > 0 && cpu >= cpuStart_)
+        text += L"Средняя загрузка ЦП — " + number(static_cast<double>(cpu - cpuStart_) / (100000.0 * elapsed * threads), 2) + L" %\n";
     if (query_ && PdhCollectQueryData(query_)) decode_ = nullptr;
     text += L"GPU Video Decode — " + videoDecode(decode_) + L"\n";
     cancel();
-    PROCESS_MEMORY_COUNTERS_EX memory{};
-    memory.cb = sizeof(memory);
-    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory))) {
-        text += L"Рабочий набор — " + number(memory.WorkingSetSize / 1048576.0) + L" МиБ\n";
-        text += L"Частная выделенная память — " + number(memory.PrivateUsage / 1048576.0) + L" МиБ\n";
-    }
     DEVMODEW screen{};
     screen.dmSize = sizeof(screen);
     if (EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &screen) && screen.dmDisplayFrequency > 1)
         text += L"Основной экран — " + std::to_wstring(screen.dmDisplayFrequency) + L" Гц\n";
-    if (frames >= framesStart_ && elapsed)
-        text += L"Выведено кадров — " + std::to_wstring(frames - framesStart_) + L" (" +
-                number((frames - framesStart_) * 1000.0 / elapsed) + L" кадр/с)";
-    else text += L"Счётчик кадров сброшен";
+    text += L"Выведено кадров — " + frameDelta(framesStart_.rendered, frames.rendered, elapsed) + L"\n";
+    text += L"Пропущено кадров — " + frameDelta(framesStart_.dropped, frames.dropped) + L"\n";
+    text += L"Подготовка счётчиков GPU вне замера — " + number(setupMs_, 0) + L" мс\n\n";
+    text += memory_;
     return text;
 }
 

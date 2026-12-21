@@ -129,15 +129,20 @@ MediaEvent Player::details(MediaEvent event) const {
     return event;
 }
 
-ULONG Player::renderedFrames() const {
-    PROPVARIANT stat{};
-    ULONG frames = 0;
-    if (engine_ && SUCCEEDED(engine_->GetStatistics(MF_MEDIA_ENGINE_STATISTIC_FRAMES_RENDERED, &stat))) {
-        if (stat.vt == VT_UI4) frames = stat.ulVal;
-        else if (stat.vt == VT_UI8) frames = static_cast<ULONG>(stat.uhVal.QuadPart);
-    }
-    PropVariantClear(&stat);
-    return frames;
+FrameStats Player::frameStats() const {
+    if (!engine_) return {};
+    auto read = [&](MF_MEDIA_ENGINE_STATISTIC counter) {
+        PROPVARIANT stat{};
+        std::optional<ULONGLONG> value;
+        if (SUCCEEDED(engine_->GetStatistics(counter, &stat))) {
+            if (stat.vt == VT_UI4) value = stat.ulVal;
+            else if (stat.vt == VT_UI8) value = stat.uhVal.QuadPart;
+        }
+        PropVariantClear(&stat);
+        return value;
+    };
+    return {read(MF_MEDIA_ENGINE_STATISTIC_FRAMES_RENDERED),
+            read(MF_MEDIA_ENGINE_STATISTIC_FRAMES_DROPPED)};
 }
 
 HRESULT Player::resize(HWND surface) {

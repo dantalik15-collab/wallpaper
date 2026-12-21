@@ -1,7 +1,9 @@
 #include "player.h"
 #include "diagnostics.h"
 #include <cstdio>
+#include <cwchar>
 #include <filesystem>
+#include <string_view>
 
 using namespace lunarion;
 
@@ -15,6 +17,8 @@ bool play(HWND window, const wchar_t* path, bool gpu) {
     bool reopened = false;
     double position{};
     Diagnostics diagnostics;
+    ULONGLONG measureAfter{};
+    ULONGLONG firstFrames{};
     const auto deadline = GetTickCount64() + 12000;
     while (GetTickCount64() < deadline) {
         MSG msg{};
@@ -41,18 +45,38 @@ bool play(HWND window, const wchar_t* path, bool gpu) {
                     return false;
                 }
                 started = true;
-                diagnostics.start(player.renderedFrames());
             }
         }
-        const auto frames = started ? player.renderedFrames() : 0;
-        if (frames >= 3) {
-            std::printf("Frames rendered: %lu\n", frames);
-            if (FAILED(player.pause(true))) return false;
-            if (diagnostics.finish(frames).empty() || diagnostics.active()) return false;
+        const auto frames = started ? player.frameStats().rendered.value_or(0) : 0;
+        if (frames >= 3 && !diagnostics.active()) {
             if (reopened) return true;
+            diagnostics.start(player);
+            firstFrames = player.frameStats().rendered.value_or(0);
+            measureAfter = GetTickCount64() + 1000;
+        }
+        if (diagnostics.active() && GetTickCount64() >= measureAfter) {
+            const auto report = diagnostics.finish(player);
+            constexpr std::wstring_view label = L"Выведено кадров — ";
+            const auto prefix = report.find(label);
+            if (diagnostics.active() || prefix == std::wstring::npos ||
+                report.find(L"Весь рабочий набор — ") == std::wstring::npos ||
+                report.find(L"Пропущено кадров — ") == std::wstring::npos) return false;
+            const auto count = std::wcstoull(report.c_str() + prefix + label.size(), nullptr, 10);
+            const auto after = player.frameStats().rendered.value_or(0);
+            std::printf("Frames rendered: %llu to %llu, reported delta %llu\n", firstFrames, after, count);
+            // Bracket the end sample and allow one frame between the two start reads.
+            if (!count || frames < firstFrames || after < frames || count + 1 < frames - firstFrames ||
+                count > after - firstFrames + 1) return false;
+            if (FAILED(player.pause(true))) return false;
+            Sleep(300);
+            diagnostics.start(player);
+            Sleep(300);
+            const auto paused = diagnostics.finish(player);
+            if (paused.find(L"Выведено кадров — 0 (0.0 кадр/с)") == std::wstring::npos) return false;
+            std::puts("Paused: 0 frames");
             position = player.position();
             player.close();
-            if (player.gpuRequested() || player.renderedFrames() != 0) return false;
+            if (player.gpuRequested() || player.frameStats().rendered.has_value()) return false;
             reopened = true;
             started = false;
             std::printf("Reopening player at %.3f seconds\n", position);

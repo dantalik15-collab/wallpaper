@@ -141,9 +141,13 @@ class App {
         }
     }
 
-    void clearSurface() {
+    void cancelReport() {
         KillTimer(owner_, reportTimer);
         diagnostics_.cancel();
+    }
+
+    void clearSurface() {
+        cancelReport();
         ready_ = false;
         paused_ = true;
         fullscreen_.releaseAt = 0;
@@ -177,6 +181,7 @@ class App {
 
     void syncPlayback() {
         if (ready_ && pause_.paused() != paused_) {
+            cancelReport(); // Do not label a mixed interval as playback or pause.
             const bool requested = pause_.paused();
             const HRESULT hr = player_.pause(requested);
             if (FAILED(hr)) {
@@ -189,8 +194,7 @@ class App {
     }
 
     void load(bool gpu) {
-        diagnostics_.cancel();
-        KillTimer(owner_, reportTimer);
+        cancelReport();
         ready_ = false;
         paused_ = true;
         fullscreen_.releaseAt = 0;
@@ -245,7 +249,7 @@ class App {
 
     void startReport() {
         if (!ready_ || diagnostics_.active()) return;
-        diagnostics_.start(player_.renderedFrames());
+        diagnostics_.start(player_);
         if (!SetTimer(owner_, reportTimer, 3000, nullptr)) {
             diagnostics_.cancel();
             error(owner_, L"Не удалось запустить замер.");
@@ -255,12 +259,12 @@ class App {
     void showReport() {
         KillTimer(owner_, reportTimer);
         if (!ready_ || !diagnostics_.active()) return;
-        const auto numbers = diagnostics_.finish(player_.renderedFrames());
+        const auto numbers = diagnostics_.finish(player_);
         const auto mode = player_.gpuRequested() ? L"Direct3D 11 / DXGI" : L"Выбор Windows";
         const auto message = videoInfo(path_.c_str()) + L"\n" + status() + L" · " + mode +
             L"\n\n" + numbers + L"\nВыгрузок с момента выбора видео — " +
             std::to_wstring(unloads_) + L"\n\nCtrl+C — скопировать отчёт";
-        MessageBoxW(owner_, message.c_str(), L"Lunarion 0.1.2 · Диагностика", MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(owner_, message.c_str(), L"Lunarion 0.1.3 · Диагностика", MB_OK | MB_ICONINFORMATION);
     }
 
     void menu() {

@@ -4,6 +4,7 @@
 #include <mfidl.h>
 #include <mfmediaengine.h>
 #include <wrl/client.h>
+#include <optional>
 
 namespace lunarion {
 inline constexpr UINT mediaMessage = WM_APP + 2;
@@ -26,6 +27,11 @@ struct MediaEvent {
     }
 };
 
+struct FrameStats {
+    std::optional<ULONGLONG> rendered;
+    std::optional<ULONGLONG> dropped;
+};
+
 class Player {
 public:
     Player() = default;
@@ -40,7 +46,7 @@ public:
     HRESULT seek(double seconds) { return engine_ ? engine_->SetCurrentTime(seconds) : E_UNEXPECTED; }
     void repaint();
     MediaEvent details(MediaEvent event) const;
-    ULONG renderedFrames() const;
+    FrameStats frameStats() const;
     void close();
     bool current(WPARAM id) const { return engine_ && id == id_; }
     bool gpuRequested() const { return manager_ != nullptr; }
