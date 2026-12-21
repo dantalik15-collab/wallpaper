@@ -1,4 +1,5 @@
 #include "player.h"
+#include "diagnostics.h"
 #include <cstdio>
 #include <filesystem>
 
@@ -11,6 +12,9 @@ bool play(HWND window, const wchar_t* path, bool gpu) {
     std::printf("Open: 0x%08lX, DXGI: %d\n", static_cast<unsigned long>(hr), player.gpuRequested());
     if (FAILED(hr)) return false;
     bool started = false;
+    bool reopened = false;
+    double position{};
+    Diagnostics diagnostics;
     const auto deadline = GetTickCount64() + 12000;
     while (GetTickCount64() < deadline) {
         MSG msg{};
@@ -27,6 +31,7 @@ bool play(HWND window, const wchar_t* path, bool gpu) {
                 return false;
             if (event.type == MF_MEDIA_ENGINE_EVENT_CANPLAY && !started) {
                 hr = player.resize(window);
+                if (SUCCEEDED(hr) && reopened) hr = player.seek(position);
                 if (SUCCEEDED(hr)) {
                     ShowWindow(window, SW_SHOWNOACTIVATE);
                     hr = player.pause(false);
@@ -36,12 +41,22 @@ bool play(HWND window, const wchar_t* path, bool gpu) {
                     return false;
                 }
                 started = true;
+                diagnostics.start(player.renderedFrames());
             }
         }
         const auto frames = started ? player.renderedFrames() : 0;
         if (frames >= 3) {
             std::printf("Frames rendered: %lu\n", frames);
-            return SUCCEEDED(player.pause(true));
+            if (FAILED(player.pause(true))) return false;
+            if (diagnostics.finish(frames).empty() || diagnostics.active()) return false;
+            if (reopened) return true;
+            position = player.position();
+            player.close();
+            if (player.gpuRequested() || player.renderedFrames() != 0) return false;
+            reopened = true;
+            started = false;
+            std::printf("Reopening player at %.3f seconds\n", position);
+            if (FAILED(player.open(window, window, path, gpu))) return false;
         }
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
     }
@@ -66,7 +81,12 @@ int main() {
     }
     HWND window = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"Lunarion playback test",
                                   WS_POPUP, 0, 0, 320, 180, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
-    const bool result = window && (play(window, path.c_str(), true) || play(window, path.c_str(), false));
+    const auto info = videoInfo(std::filesystem::absolute(path).c_str());
+    const bool metadata = info.find(L"H.264") != std::wstring::npos &&
+                          info.find(L"640 × 360") != std::wstring::npos &&
+                          info.find(L"24.00") != std::wstring::npos;
+    std::printf("H.264, 640x360, 24 fps metadata: %s\n", metadata ? "OK" : "FAIL");
+    const bool result = window && metadata && (play(window, path.c_str(), true) || play(window, path.c_str(), false));
     if (window) DestroyWindow(window);
     MFShutdown();
     CoUninitialize();

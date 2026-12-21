@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Lunarion VERSION 0.1.1 LANGUAGES CXX)
+project(Lunarion VERSION 0.1.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,11 +12,11 @@ else()
 endif()
 
 if(WIN32)
-    add_library(lunarion_player STATIC src/player.cpp)
+    add_library(lunarion_player STATIC src/player.cpp src/diagnostics.cpp)
     target_include_directories(lunarion_player PUBLIC src)
     target_compile_definitions(lunarion_player PUBLIC
         UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
-    target_link_libraries(lunarion_player PUBLIC shlwapi ole32 oleaut32 uuid user32 mfplat mfuuid d3d11)
+    target_link_libraries(lunarion_player PUBLIC shlwapi ole32 oleaut32 uuid user32 mfplat mfuuid d3d11 mfreadwrite pdh psapi)
     add_executable(Lunarion.Core WIN32 src/app.rc src/main.cpp src/desktop.cpp)
     target_link_libraries(Lunarion.Core PRIVATE lunarion_player shell32 dwmapi wtsapi32)
     if(MSVC)

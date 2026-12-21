@@ -1,8 +1,9 @@
 #pragma once
 #include <windows.h>
+#include "policy.h"
 
 namespace lunarion {
-bool fullscreenOnPrimary();
+Foreground foregroundOnPrimary();
 class Desktop {
 public:
     bool attach(HINSTANCE instance);

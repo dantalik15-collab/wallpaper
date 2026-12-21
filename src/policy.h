@@ -15,6 +15,49 @@ struct PauseState {
     }
 };
 
+enum class Foreground { normal, fullscreen, capture };
+enum class Transition { keep, release, restore };
+
+struct FullscreenPolicy {
+    static constexpr std::uint64_t delayMs = 10000;
+    bool enabled{true};
+    bool released{};
+    std::uint64_t releaseAt{};
+
+    void reset() {
+        released = false;
+        releaseAt = 0;
+    }
+
+    Transition update(PauseState& pause, Foreground active, std::uint64_t now) {
+        // Capture tools temporarily cover the desktop. Leave its contents alone.
+        if (active == Foreground::capture || pause.locked || pause.displayOff || pause.suspended) {
+            releaseAt = 0;
+            return Transition::keep;
+        }
+        pause.fullscreen = active == Foreground::fullscreen;
+        if (pause.manual) {
+            releaseAt = 0;
+            return Transition::keep;
+        }
+        if (!enabled || !pause.fullscreen) {
+            releaseAt = 0;
+            if (released) {
+                released = false;
+                return Transition::restore;
+            }
+        } else if (!released) {
+            if (!releaseAt) releaseAt = now + delayMs;
+            if (now >= releaseAt) {
+                released = true;
+                releaseAt = 0;
+                return Transition::release;
+            }
+        }
+        return Transition::keep;
+    }
+};
+
 struct Bounds {
     long left, top, right, bottom;
 };

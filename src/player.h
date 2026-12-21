@@ -36,6 +36,8 @@ public:
     HRESULT open(HWND owner, HWND surface, const wchar_t* path, bool useGpu);
     HRESULT resize(HWND surface);
     HRESULT pause(bool value);
+    double position() const { return engine_ ? engine_->GetCurrentTime() : 0.0; }
+    HRESULT seek(double seconds) { return engine_ ? engine_->SetCurrentTime(seconds) : E_UNEXPECTED; }
     void repaint();
     MediaEvent details(MediaEvent event) const;
     ULONG renderedFrames() const;

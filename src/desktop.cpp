@@ -44,22 +44,46 @@ BOOL CALLBACK findWorker(HWND top, LPARAM arg) {
 }
 }
 
-bool fullscreenOnPrimary() {
+Foreground foregroundOnPrimary() {
     HWND foreground = GetForegroundWindow();
     if (!foreground || foreground == GetShellWindow() || foreground == GetDesktopWindow() ||
         process(foreground) == GetCurrentProcessId() ||
-        !IsWindowVisible(foreground) || IsIconic(foreground)) return false;
+        !IsWindowVisible(foreground) || IsIconic(foreground)) return Foreground::normal;
     wchar_t name[128]{};
     GetClassNameW(foreground, name, 128);
     if (!std::wcscmp(name, L"Progman") || !std::wcscmp(name, L"WorkerW") ||
-        !std::wcscmp(name, L"Shell_TrayWnd") || !std::wcscmp(name, L"Shell_SecondaryTrayWnd")) return false;
+        !std::wcscmp(name, L"Shell_TrayWnd") || !std::wcscmp(name, L"Shell_SecondaryTrayWnd")) return Foreground::normal;
     RECT r{};
     if (FAILED(DwmGetWindowAttribute(foreground, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) &&
-        !GetWindowRect(foreground, &r)) return false;
+        !GetWindowRect(foreground, &r)) return Foreground::normal;
     // A normal maximized window on a monitor with a hidden taskbar can fill the screen.
     if (IsZoomed(foreground) && (GetWindowLongPtrW(foreground, GWL_STYLE) & WS_CAPTION) == WS_CAPTION)
-        return false;
-    return covers(bounds(r), bounds(primaryBounds()));
+        return Foreground::normal;
+    if (!covers(bounds(r), bounds(primaryBounds()))) return Foreground::normal;
+
+    // Resolve the name only for a new full-screen foreground window. No hooks
+    // or access to the captured image. Discard the full path immediately.
+    const DWORD pid = process(foreground);
+    static DWORD cachedPid{};
+    static HWND cachedWindow{};
+    static Foreground cachedResult{};
+    if (foreground == cachedWindow && pid == cachedPid) return cachedResult;
+    cachedPid = pid;
+    cachedWindow = foreground;
+    cachedResult = Foreground::fullscreen;
+    HANDLE app = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (app) {
+        wchar_t path[1024]{};
+        DWORD size = 1024;
+        if (QueryFullProcessImageNameW(app, 0, path, &size)) {
+            const auto slash = std::wcsrchr(path, L'\\');
+            const auto exe = slash ? slash + 1 : path;
+            if (!_wcsicmp(exe, L"SnippingTool.exe") || !_wcsicmp(exe, L"ScreenClippingHost.exe"))
+                cachedResult = Foreground::capture;
+        }
+        CloseHandle(app);
+    }
+    return cachedResult;
 }
 
 bool Desktop::attach(HINSTANCE instance) {

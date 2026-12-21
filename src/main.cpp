@@ -1,4 +1,5 @@
 #include "desktop.h"
+#include "diagnostics.h"
 #include "player.h"
 #include "policy.h"
 
@@ -8,6 +9,7 @@
 #include <powrprof.h>
 #include <dbt.h>
 #include <cwchar>
+#include <cmath>
 #include <string>
 #include <utility>
 #include <mferror.h>
@@ -17,8 +19,9 @@ namespace {
 constexpr UINT trayMessage = WM_APP + 1;
 constexpr UINT chooseMessage = WM_APP + 3;
 constexpr UINT_PTR heartbeat = 1;
+constexpr UINT_PTR reportTimer = 2;
 constexpr wchar_t controllerClass[] = L"Lunarion.Controller";
-enum Command : UINT { choose = 1, pauseToggle, stop, exitApp };
+enum Command : UINT { choose = 1, pauseToggle, stop, exitApp, unloadToggle, report };
 
 void error(HWND owner, const wchar_t* text, HRESULT code = S_OK) {
     std::wstring message(text);
@@ -90,6 +93,12 @@ class App {
     Desktop desktop_;
     Player player_;
     PauseState pause_;
+    FullscreenPolicy fullscreen_;
+    Diagnostics diagnostics_;
+    double resumeAt_{};
+    unsigned unloads_{};
+    UINT interval_{};
+    const wchar_t* trayStatus_{};
     std::wstring path_;
     std::wstring firstFailure_;
     bool trayVisible_{};
@@ -103,6 +112,7 @@ class App {
     const wchar_t* status() const {
         if (failed_) return L"Ошибка воспроизведения";
         if (path_.empty()) return L"Обои отключены";
+        if (fullscreen_.released) return L"Плеер выгружен";
         if (pause_.manual) return L"Пауза вручную";
         if (pause_.locked || pause_.suspended || pause_.displayOff) return L"Экран неактивен";
         if (pause_.fullscreen) return L"Пауза — полноэкранное окно";
@@ -110,15 +120,33 @@ class App {
     }
 
     void updateTray() {
-        const std::wstring label = std::wstring(L"Lunarion · ") + status();
-        if (trayVisible_ && label == icon_.szTip) return;
-        wcscpy_s(icon_.szTip, label.c_str());
-        trayVisible_ = Shell_NotifyIconW(trayVisible_ ? NIM_MODIFY : NIM_ADD, &icon_) != FALSE;
+        const auto current = status();
+        if (!trayVisible_ || trayStatus_ != current) {
+            trayStatus_ = current;
+            swprintf_s(icon_.szTip, L"Lunarion · %ls", current);
+            trayVisible_ = Shell_NotifyIconW(trayVisible_ ? NIM_MODIFY : NIM_ADD, &icon_) != FALSE;
+        }
+
+        // No periodic checks with no wallpaper. A paused frame only needs an
+        // occasional shell health check. Session changes arrive as messages.
+        const bool idle = pause_.manual || pause_.locked || pause_.displayOff || pause_.suspended;
+        const UINT next = path_.empty() && trayVisible_ ? 0 : (ready_ && idle ? 5000 : 750);
+        if (next != interval_) {
+            if (next) {
+                if (SetTimer(owner_, heartbeat, next, nullptr)) interval_ = next;
+            } else {
+                KillTimer(owner_, heartbeat);
+                interval_ = 0;
+            }
+        }
     }
 
     void clearSurface() {
+        KillTimer(owner_, reportTimer);
+        diagnostics_.cancel();
         ready_ = false;
         paused_ = true;
+        fullscreen_.releaseAt = 0;
         deadline_ = 0;
         player_.close();
         desktop_.detach();
@@ -161,8 +189,11 @@ class App {
     }
 
     void load(bool gpu) {
+        diagnostics_.cancel();
+        KillTimer(owner_, reportTimer);
         ready_ = false;
         paused_ = true;
+        fullscreen_.releaseAt = 0;
         if (gpu) firstFailure_.clear();
         const HRESULT hr = player_.open(owner_, desktop_.window(), path_.c_str(), gpu);
         if (FAILED(hr)) {
@@ -174,8 +205,9 @@ class App {
     }
 
     void attach() {
-        if (path_.empty()) return;
+        if (path_.empty() || fullscreen_.released) return;
         clearSurface();
+        updateTray();
         if (!desktop_.attach(instance_)) {
             if (++retries_ >= 10)
                 fail(L"Проводник не предоставил поверхность рабочего стола. Попробуйте выбрать файл ещё раз.");
@@ -193,6 +225,9 @@ class App {
         failed_ = false;
         retries_ = 0;
         pause_.manual = false;
+        fullscreen_.reset();
+        unloads_ = 0;
+        resumeAt_ = 0;
         path_ = std::move(path);
         attach();
     }
@@ -208,6 +243,26 @@ class App {
         picking_ = false;
     }
 
+    void startReport() {
+        if (!ready_ || diagnostics_.active()) return;
+        diagnostics_.start(player_.renderedFrames());
+        if (!SetTimer(owner_, reportTimer, 3000, nullptr)) {
+            diagnostics_.cancel();
+            error(owner_, L"Не удалось запустить замер.");
+        }
+    }
+
+    void showReport() {
+        KillTimer(owner_, reportTimer);
+        if (!ready_ || !diagnostics_.active()) return;
+        const auto numbers = diagnostics_.finish(player_.renderedFrames());
+        const auto mode = player_.gpuRequested() ? L"Direct3D 11 / DXGI" : L"Выбор Windows";
+        const auto message = videoInfo(path_.c_str()) + L"\n" + status() + L" · " + mode +
+            L"\n\n" + numbers + L"\nВыгрузок с момента выбора видео — " +
+            std::to_wstring(unloads_) + L"\n\nCtrl+C — скопировать отчёт";
+        MessageBoxW(owner_, message.c_str(), L"Lunarion 0.1.2 · Диагностика", MB_OK | MB_ICONINFORMATION);
+    }
+
     void menu() {
         if (picking_) return;
         const HMENU popup = CreatePopupMenu();
@@ -218,6 +273,10 @@ class App {
         AppendMenuW(popup, MF_STRING, choose, L"Выбрать видео…");
         AppendMenuW(popup, MF_STRING | disabled, pauseToggle,
                     pause_.manual ? L"Снять ручную паузу" : L"Пауза вручную");
+        AppendMenuW(popup, MF_STRING | (fullscreen_.enabled ? MF_CHECKED : MF_UNCHECKED),
+                    unloadToggle, L"Выгружать плеер через 10 с в полноэкранном режиме");
+        AppendMenuW(popup, MF_STRING | (ready_ && !diagnostics_.active() ? MF_ENABLED : MF_GRAYED),
+                    report, diagnostics_.active() ? L"Идёт замер…" : L"Диагностика за 3 секунды");
         AppendMenuW(popup, MF_STRING | disabled, stop, L"Вернуть фон Windows");
         AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(popup, MF_STRING, exitApp, L"Выйти из Lunarion");
@@ -232,8 +291,13 @@ class App {
         case choose: browse(); break;
         case pauseToggle:
             pause_.manual = !pause_.manual;
-            syncPlayback();
+            tick();
             break;
+        case unloadToggle:
+            fullscreen_.enabled = !fullscreen_.enabled;
+            tick();
+            break;
+        case report: startReport(); break;
         case stop:
             path_.clear();
             clearSurface();
@@ -258,7 +322,12 @@ class App {
                 deadline_ = 0;
                 retries_ = 0;
                 ready_ = true;
-                pause_.fullscreen = fullscreenOnPrimary();
+                if (resumeAt_ > 0 && std::isfinite(resumeAt_)) {
+                    // A driver can reject a seek. In that case, play from the start.
+                    player_.seek(resumeAt_);
+                }
+                resumeAt_ = 0;
+                fullscreen_.update(pause_, foregroundOnPrimary(), GetTickCount64());
                 ShowWindow(desktop_.window(), SW_SHOWNOACTIVATE);
                 syncPlayback();
             }
@@ -270,12 +339,25 @@ class App {
 
     void tick() {
         if (!path_.empty()) {
-            if (!desktop_.valid()) attach();
-            else if (deadline_ && GetTickCount64() >= deadline_) {
-                playbackFailure(L"Истекло время ожидания видео.", {0, 0, HRESULT_FROM_WIN32(ERROR_TIMEOUT)});
+            const auto now = GetTickCount64();
+            const bool inactive = pause_.suspended || pause_.displayOff || pause_.locked;
+            const auto foreground = inactive || pause_.manual ? Foreground::normal : foregroundOnPrimary();
+            // While loading, do not start an unload countdown. The ready event
+            // rechecks the foreground before starting the first frame.
+            if (ready_ || fullscreen_.released) {
+                const auto action = fullscreen_.update(pause_, foreground, now);
+                if (action == Transition::release) {
+                    ++unloads_;
+                    resumeAt_ = player_.position();
+                    clearSurface();
+                }
             }
-            if (!pause_.suspended && !pause_.displayOff && !pause_.locked)
-                pause_.fullscreen = fullscreenOnPrimary();
+            if (!fullscreen_.released) {
+                if (!desktop_.valid()) attach();
+                else if (deadline_ && now >= deadline_) {
+                    playbackFailure(L"Истекло время ожидания видео.", {0, 0, HRESULT_FROM_WIN32(ERROR_TIMEOUT)});
+                }
+            }
         }
         syncPlayback();
     }
@@ -300,6 +382,7 @@ class App {
             return 0;
         case WM_TIMER:
             if (w == heartbeat) tick();
+            if (w == reportTimer) showReport();
             return 0;
         case WM_WTSSESSION_CHANGE:
             if (w == WTS_SESSION_LOCK || w == WTS_SESSION_UNLOCK) {
@@ -315,7 +398,7 @@ class App {
                 if (setting->PowerSetting == GUID_CONSOLE_DISPLAY_STATE && setting->DataLength == sizeof(DWORD))
                     pause_.displayOff = setting->Data[0] == 0;
             }
-            syncPlayback();
+            tick();
             return TRUE;
         case WM_CLOSE: PostQuitMessage(0); return 0;
         }
@@ -378,8 +461,13 @@ public:
         icon_.uCallbackMessage = trayMessage;
         icon_.hIcon = static_cast<HICON>(LoadImageW(instance_, MAKEINTRESOURCEW(101), IMAGE_ICON,
             GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
+        interval_ = SetTimer(owner_, heartbeat, 750, nullptr) ? 750 : 0;
+        if (!interval_) {
+            error(nullptr, L"Не удалось запустить таймер состояния.");
+            return 1;
+        }
         updateTray();
-        if (!trayVisible_ || !SetTimer(owner_, heartbeat, 750, nullptr)) {
+        if (!trayVisible_) {
             error(nullptr, L"Не удалось добавить Lunarion в область уведомлений.");
             return 1;
         }
