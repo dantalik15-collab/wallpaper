@@ -2,6 +2,7 @@
 #include "diagnostics.h"
 #include "player.h"
 #include "policy.h"
+#include "settings.h"
 
 #include <shellapi.h>
 #include <shobjidl.h>
@@ -21,7 +22,7 @@ constexpr UINT chooseMessage = WM_APP + 3;
 constexpr UINT_PTR heartbeat = 1;
 constexpr UINT_PTR reportTimer = 2;
 constexpr wchar_t controllerClass[] = L"Lunarion.Controller";
-enum Command : UINT { choose = 1, pauseToggle, stop, exitApp, unloadToggle, report };
+enum Command : UINT { choose = 1, pauseToggle, stop, exitApp, unloadToggle, startupToggle, report };
 
 void error(HWND owner, const wchar_t* text, HRESULT code = S_OK) {
     std::wstring message(text);
@@ -78,12 +79,6 @@ HRESULT pickVideo(HWND owner, std::wstring& path) {
     return hr;
 }
 
-bool validVideo(const std::wstring& path) {
-    if (path.size() < 5 || _wcsicmp(path.c_str() + path.size() - 4, L".mp4")) return false;
-    const DWORD flags = GetFileAttributesW(path.c_str());
-    return flags != INVALID_FILE_ATTRIBUTES && !(flags & FILE_ATTRIBUTE_DIRECTORY);
-}
-
 class App {
     HINSTANCE instance_;
     HWND owner_{};
@@ -95,6 +90,10 @@ class App {
     PauseState pause_;
     FullscreenPolicy fullscreen_;
     Diagnostics diagnostics_;
+    UnloadReport unloadReport_;
+    Settings settings_;
+    std::wstring savedVideo_;
+    bool quietStartup_{};
     double resumeAt_{};
     unsigned unloads_{};
     UINT interval_{};
@@ -161,7 +160,8 @@ class App {
         failed_ = true;
         path_.clear();
         updateTray();
-        error(owner_, reason, hr);
+        if (!quietStartup_) error(owner_, reason, hr);
+        quietStartup_ = false;
     }
 
     void playbackFailure(const wchar_t* reason, MediaEvent event) {
@@ -213,7 +213,7 @@ class App {
         clearSurface();
         updateTray();
         if (!desktop_.attach(instance_)) {
-            if (++retries_ >= 10)
+            if (++retries_ >= (quietStartup_ ? 40u : 10u))
                 fail(L"Проводник не предоставил поверхность рабочего стола. Попробуйте выбрать файл ещё раз.");
             return;
         }
@@ -221,9 +221,16 @@ class App {
         load(true);
     }
 
-    void select(std::wstring path) {
-        if (!validVideo(path)) {
-            error(owner_, L"Выберите существующий файл MP4 с видеодорожкой H.264.");
+    void select(const std::wstring& input, bool restoring = false) {
+        auto path = resolveVideo(input);
+        if (path.empty()) {
+            if (!restoring) error(owner_, L"Выберите существующий файл MP4 с видеодорожкой H.264.");
+            else if (!quietStartup_) PostMessageW(owner_, chooseMessage, 0, 0);
+            else {
+                failed_ = true;
+                quietStartup_ = false;
+                updateTray();
+            }
             return;
         }
         failed_ = false;
@@ -231,13 +238,24 @@ class App {
         pause_.manual = false;
         fullscreen_.reset();
         unloads_ = 0;
+        unloadReport_ = {};
         resumeAt_ = 0;
         path_ = std::move(path);
         attach();
     }
 
+    void rememberVideo() {
+        if (path_ == savedVideo_) return;
+        const auto result = settings_.saveVideo(path_);
+        if (result == ERROR_SUCCESS) savedVideo_ = path_;
+        else error(owner_, path_.empty() ? L"Не удалось удалить сохранённый путь к обоям."
+                                         : L"Не удалось запомнить выбранные обои.",
+                   HRESULT_FROM_WIN32(result));
+    }
+
     void browse() {
         if (picking_) return;
+        quietStartup_ = false;
         picking_ = true;
         std::wstring file;
         const HRESULT hr = pickVideo(owner_, file);
@@ -263,8 +281,8 @@ class App {
         const auto mode = player_.gpuRequested() ? L"Direct3D 11 / DXGI" : L"Выбор Windows";
         const auto message = videoInfo(path_.c_str()) + L"\n" + status() + L" · " + mode +
             L"\n\n" + numbers + L"\nВыгрузок с момента выбора видео — " +
-            std::to_wstring(unloads_) + L"\n\nCtrl+C — скопировать отчёт";
-        MessageBoxW(owner_, message.c_str(), L"Lunarion 0.1.3 · Диагностика", MB_OK | MB_ICONINFORMATION);
+            std::to_wstring(unloads_) + unloadReport_.summary() + L"\n\nCtrl+C — скопировать отчёт";
+        MessageBoxW(owner_, message.c_str(), L"Lunarion 0.1.4 · Диагностика", MB_OK | MB_ICONINFORMATION);
     }
 
     void menu() {
@@ -279,9 +297,13 @@ class App {
                     pause_.manual ? L"Снять ручную паузу" : L"Пауза вручную");
         AppendMenuW(popup, MF_STRING | (fullscreen_.enabled ? MF_CHECKED : MF_UNCHECKED),
                     unloadToggle, L"Выгружать плеер через 10 с в полноэкранном режиме");
+        const auto startup = settings_.startup();
+        AppendMenuW(popup, MF_STRING | (startup == Startup::off ? MF_UNCHECKED : MF_CHECKED),
+                    startupToggle, startup == Startup::other ? L"Автозапуск другой копии Lunarion (отключить)"
+                                                             : L"Запускать при входе в Windows");
         AppendMenuW(popup, MF_STRING | (ready_ && !diagnostics_.active() ? MF_ENABLED : MF_GRAYED),
                     report, diagnostics_.active() ? L"Идёт замер…" : L"Диагностика за 3 секунды");
-        AppendMenuW(popup, MF_STRING | disabled, stop, L"Вернуть фон Windows");
+        AppendMenuW(popup, MF_STRING | (savedVideo_.empty() ? disabled : MF_ENABLED), stop, L"Вернуть фон Windows");
         AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(popup, MF_STRING, exitApp, L"Выйти из Lunarion");
         POINT position{};
@@ -297,15 +319,34 @@ class App {
             pause_.manual = !pause_.manual;
             tick();
             break;
-        case unloadToggle:
+        case unloadToggle: {
+            const auto result = settings_.saveUnload(!fullscreen_.enabled);
+            if (result != ERROR_SUCCESS) {
+                error(owner_, L"Не удалось сохранить настройку выгрузки.", HRESULT_FROM_WIN32(result));
+                break;
+            }
             fullscreen_.enabled = !fullscreen_.enabled;
             tick();
             break;
+        }
+        case startupToggle: {
+            const auto result = settings_.setStartup(startup == Startup::off);
+            if (result != ERROR_SUCCESS)
+                error(owner_, result == ERROR_FILENAME_EXCED_RANGE
+                    ? L"Путь для автозапуска слишком длинный. Переместите Lunarion в папку с коротким путём."
+                    : L"Не удалось изменить настройку автозапуска.", HRESULT_FROM_WIN32(result));
+            break;
+        }
         case report: startReport(); break;
         case stop:
             path_.clear();
+            quietStartup_ = false;
+            failed_ = false;
+            pause_.manual = false;
+            fullscreen_.reset();
             clearSurface();
             updateTray();
+            rememberVideo();
             break;
         case exitApp: PostQuitMessage(0); break;
         }
@@ -334,6 +375,10 @@ class App {
                 fullscreen_.update(pause_, foregroundOnPrimary(), GetTickCount64());
                 ShowWindow(desktop_.window(), SW_SHOWNOACTIVATE);
                 syncPlayback();
+                if (ready_) {
+                    quietStartup_ = false;
+                    rememberVideo();
+                }
             }
         } else {
             const auto detail = player_.details(notice);
@@ -353,7 +398,11 @@ class App {
                 if (action == Transition::release) {
                     ++unloads_;
                     resumeAt_ = player_.position();
+                    const auto before = memorySnapshot();
                     clearSurface();
+                    unloadReport_.begin(before, GetTickCount64());
+                } else if (fullscreen_.released || action == Transition::restore) {
+                    unloadReport_.sample(now, action == Transition::restore);
                 }
             }
             if (!fullscreen_.released) {
@@ -445,7 +494,11 @@ public:
         DestroyWindow(owner_);
     }
 
-    int run(const wchar_t* input) {
+    int run(const wchar_t* input, bool atLogin) {
+        auto prefs = settings_.load();
+        savedVideo_ = std::move(prefs.lastVideo);
+        fullscreen_.enabled = prefs.unloadFullscreen;
+        quietStartup_ = atLogin;
         WNDCLASSW cls{};
         cls.hInstance = instance_;
         cls.lpfnWndProc = controlProc;
@@ -471,14 +524,15 @@ public:
             return 1;
         }
         updateTray();
-        if (!trayVisible_) {
+        if (!trayVisible_ && !atLogin) {
             error(nullptr, L"Не удалось добавить Lunarion в область уведомлений.");
             return 1;
         }
         WTSRegisterSessionNotification(owner_, NOTIFY_FOR_THIS_SESSION);
         power_ = RegisterPowerSettingNotification(owner_, &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
         if (input) select(input);
-        else PostMessageW(owner_, chooseMessage, 0, 0);
+        else if (!savedVideo_.empty()) select(savedVideo_, true);
+        else if (!atLogin) PostMessageW(owner_, chooseMessage, 0, 0);
 
         MSG msg{};
         while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
@@ -493,11 +547,18 @@ public:
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     using namespace lunarion;
+    int count{};
+    auto args = CommandLineToArgvW(GetCommandLineW(), &count);
+    const std::wstring argument = args && count > 1 ? args[1] : L"";
+    if (args) LocalFree(args);
+    const bool atLogin = argument == startupFlag;
     HANDLE guard = CreateMutexW(nullptr, FALSE, L"Local\\Lunarion.Core.SingleInstance");
     if (!guard) return 1;
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        if (HWND other = FindWindowW(controllerClass, nullptr))
-            PostMessageW(other, chooseMessage, 0, 0);
+        if (!atLogin) {
+            if (HWND other = FindWindowW(controllerClass, nullptr))
+                PostMessageW(other, chooseMessage, 0, 0);
+        }
         CloseHandle(guard);
         return 0;
     }
@@ -506,12 +567,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     if (SUCCEEDED(com)) {
         const HRESULT mf = MFStartup(MF_VERSION);
         if (SUCCEEDED(mf)) {
-            int count{};
-            auto args = CommandLineToArgvW(GetCommandLineW(), &count);
-            result = App(instance).run(args && count > 1 ? args[1] : nullptr);
-            if (args) LocalFree(args);
+            result = App(instance).run(atLogin || argument.empty() ? nullptr : argument.c_str(), atLogin);
             MFShutdown();
-        } else error(nullptr, L"Нужны компоненты Media Foundation.", mf);
+        } else if (!atLogin) error(nullptr, L"Нужны компоненты Media Foundation.", mf);
         CoUninitialize();
     }
     CloseHandle(guard);

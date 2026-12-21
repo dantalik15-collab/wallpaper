@@ -1,11 +1,33 @@
 #pragma once
 #include "player.h"
 #include <chrono>
+#include <optional>
 #include <pdh.h>
 #include <string>
 
 namespace lunarion {
 std::wstring videoInfo(const wchar_t* path);
+
+struct MemorySample {
+    SIZE_T workingSet{};
+    SIZE_T privateCommit{};
+    std::optional<SIZE_T> privateWorkingSet;
+};
+
+MemorySample memorySnapshot();
+
+class UnloadReport {
+public:
+    void begin(MemorySample before, ULONGLONG now);
+    void sample(ULONGLONG now, bool restoring);
+    std::wstring summary() const;
+
+private:
+    MemorySample before_{}, after_{};
+    ULONGLONG start_{}, delay_{};
+    bool pending_{};
+    bool complete_{};
+};
 
 class Diagnostics {
 public:

@@ -75,7 +75,23 @@ bool play(HWND window, const wchar_t* path, bool gpu) {
             if (paused.find(L"Выведено кадров — 0 (0.0 кадр/с)") == std::wstring::npos) return false;
             std::puts("Paused: 0 frames");
             position = player.position();
+            const auto before = memorySnapshot();
             player.close();
+            UnloadReport unload;
+            unload.begin(before, 1000);
+            unload.sample(2999, false);
+            if (!unload.summary().empty()) return false;
+            unload.sample(3000, false);
+            const auto summary = unload.summary();
+            if (summary.find(L"2.00 с") == std::wstring::npos ||
+                summary.find(L" → ") == std::wstring::npos) return false;
+            unload.sample(7000, true);
+            if (unload.summary() != summary) return false;
+            unload.begin(before, 8000);
+            if (!unload.summary().empty()) return false;
+            unload.sample(8500, true);
+            if (unload.summary().find(L"0.50 с") == std::wstring::npos) return false;
+            std::puts("Memory snapshots: delayed and early restore passed");
             if (player.gpuRequested() || player.frameStats().rendered.has_value()) return false;
             reopened = true;
             started = false;

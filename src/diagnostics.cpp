@@ -23,27 +23,14 @@ ULONGLONG cpuTime() {
     return ticks(kernel) + ticks(user);
 }
 
-std::wstring memorySnapshot() {
-    // PROCESS_MEMORY_COUNTERS_EX2 layout for SDKs that only declare EX.
-    // Older systems may reject the larger size or fill only the EX prefix.
-    struct ExtendedCounters {
-        PROCESS_MEMORY_COUNTERS_EX base{};
-        SIZE_T privateWorkingSet{SIZE_MAX};
-        ULONG64 sharedCommit{};
-    } data;
-    auto read = [&](DWORD size) {
-        data.base.cb = size;
-        return GetProcessMemoryInfo(GetCurrentProcess(),
-            reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&data), size);
-    };
-    const bool extended = read(sizeof(data)) && data.base.cb == sizeof(data);
-    if (!extended && !read(sizeof(data.base))) return L"Память — нет данных\n";
+std::wstring memoryText(const MemorySample& data) {
+    if (!data.workingSet) return L"Память — нет данных\n";
     auto mib = [](SIZE_T bytes) { return number(bytes / 1048576.0) + L" МиБ\n"; };
     std::wstring text = L"Память перед запуском счётчиков GPU\n";
-    if (extended && data.privateWorkingSet <= data.base.WorkingSetSize)
-        text += L"Частный рабочий набор — " + mib(data.privateWorkingSet);
-    text += L"Весь рабочий набор — " + mib(data.base.WorkingSetSize);
-    text += L"Частная выделенная память — " + mib(data.base.PrivateUsage);
+    if (data.privateWorkingSet)
+        text += L"Частный рабочий набор — " + mib(*data.privateWorkingSet);
+    text += L"Весь рабочий набор — " + mib(data.workingSet);
+    text += L"Частная выделенная память — " + mib(data.privateCommit);
     return text;
 }
 
@@ -82,6 +69,57 @@ std::wstring videoDecode(PDH_HCOUNTER counter) {
 }
 }
 
+MemorySample memorySnapshot() {
+    // PROCESS_MEMORY_COUNTERS_EX2 layout for SDKs that only declare EX.
+    // Older systems may reject the larger size or fill only the EX prefix.
+    struct ExtendedCounters {
+        PROCESS_MEMORY_COUNTERS_EX base{};
+        SIZE_T privateWorkingSet{SIZE_MAX};
+        ULONG64 sharedCommit{};
+    } data;
+    auto read = [&](DWORD size) {
+        data.base.cb = size;
+        return GetProcessMemoryInfo(GetCurrentProcess(),
+            reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&data), size);
+    };
+    const bool extended = read(sizeof(data)) && data.base.cb == sizeof(data);
+    if (!extended && !read(sizeof(data.base))) return {};
+    MemorySample result{data.base.WorkingSetSize, data.base.PrivateUsage, std::nullopt};
+    if (extended && data.privateWorkingSet <= data.base.WorkingSetSize)
+        result.privateWorkingSet = data.privateWorkingSet;
+    return result;
+}
+
+void UnloadReport::begin(MemorySample before, ULONGLONG now) {
+    before_ = before;
+    start_ = now;
+    pending_ = true;
+    complete_ = false;
+}
+
+void UnloadReport::sample(ULONGLONG now, bool restoring) {
+    // Give the driver time to release buffers. Always sample before reopening.
+    if (!pending_ || (!restoring && now - start_ < 2000)) return;
+    delay_ = now - start_;
+    after_ = memorySnapshot();
+    pending_ = false;
+    complete_ = true;
+}
+
+std::wstring UnloadReport::summary() const {
+    if (!complete_) return {};
+    auto text = L"\nПамять до выгрузки и спустя " +
+        number(static_cast<double>(delay_) / 1000.0, 2) + L" с\n";
+    if (!before_.workingSet || !after_.workingSet) return text + L"Память — нет данных";
+    auto change = [](SIZE_T first, SIZE_T last) {
+        return number(first / 1048576.0) + L" → " + number(last / 1048576.0) + L" МиБ";
+    };
+    if (before_.privateWorkingSet && after_.privateWorkingSet)
+        text += L"Частный рабочий набор — " +
+            change(*before_.privateWorkingSet, *after_.privateWorkingSet) + L"\n";
+    return text + L"Весь рабочий набор — " + change(before_.workingSet, after_.workingSet);
+}
+
 // Read native stream metadata only on demand. No ReadSample or second playback.
 std::wstring videoInfo(const wchar_t* path) {
     using Microsoft::WRL::ComPtr;
@@ -107,7 +145,7 @@ std::wstring videoInfo(const wchar_t* path) {
 
 void Diagnostics::start(const Player& player) {
     cancel();
-    memory_ = memorySnapshot();
+    memory_ = memoryText(memorySnapshot());
     const auto setupStart = Clock::now();
     if (PdhOpenQueryW(nullptr, 0, &query_) == ERROR_SUCCESS) {
         if (PdhAddEnglishCounterW(query_, L"\\GPU Engine(*)\\Utilization Percentage", 0, &decode_) ||
