@@ -27,5 +27,6 @@ jobs:
           path: |
             artifacts/Lunarion/Lunarion.Core.exe
             artifacts/Lunarion/quickstart.md
+            artifacts/Lunarion/Lunarion-Test.mp4
           if-no-files-found: error
           retention-days: 30

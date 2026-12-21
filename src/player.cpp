@@ -2,6 +2,9 @@
 #include "policy.h"
 #include <d3d11_4.h>
 #include <new>
+#include <shlwapi.h>
+#include <mferror.h>
+#include <vector>
 
 using Microsoft::WRL::ComPtr;
 
@@ -28,7 +31,7 @@ public:
         if (!remaining) delete this;
         return remaining;
     }
-    HRESULT STDMETHODCALLTYPE EventNotify(DWORD event, DWORD_PTR arg, DWORD) override {
+    HRESULT STDMETHODCALLTYPE EventNotify(DWORD event, DWORD_PTR arg, DWORD code) override {
         switch (event) {
         case MF_MEDIA_ENGINE_EVENT_NOTIFYSTABLESTATE:
             SetEvent(reinterpret_cast<HANDLE>(arg));
@@ -36,10 +39,17 @@ public:
         case MF_MEDIA_ENGINE_EVENT_CANPLAY:
         case MF_MEDIA_ENGINE_EVENT_FORMATCHANGE:
         case MF_MEDIA_ENGINE_EVENT_ERROR:
-        case MF_MEDIA_ENGINE_EVENT_STREAMRENDERINGERROR:
-        case MF_MEDIA_ENGINE_EVENT_RESOURCELOST:
-            PostMessageW(owner_, mediaMessage, id_, static_cast<LPARAM>(event));
+        case MF_MEDIA_ENGINE_EVENT_RESOURCELOST: {
+            MediaEvent notice{event};
+            if (event == MF_MEDIA_ENGINE_EVENT_ERROR) {
+                notice.mediaError = static_cast<USHORT>(arg);
+                notice.result = static_cast<HRESULT>(code);
+            }
+            PostMessageW(owner_, mediaMessage, id_, notice.pack());
             break;
+        }
+        // STREAMRENDERINGERROR can describe an optional stream (e.g. audio).
+        // Require usable video at CANPLAY instead of aborting the entire file.
         }
         return S_OK;
     }
@@ -67,9 +77,15 @@ HRESULT createVideoManager(IMFDXGIDeviceManager** out) {
 HRESULT Player::open(HWND owner, HWND surface, const wchar_t* path, bool useGpu) {
     close();
     ++id_;
-    ComPtr<IMFByteStream> stream;
-    TRY_HR(MFCreateFile(MF_ACCESSMODE_READ, MF_OPENMODE_FAIL_IF_NOT_EXIST,
-                        MF_FILEFLAGS_NONE, path, &stream));
+    // SetSource expects a URL. Resolve relative arguments and escape filename
+    // characters through Windows instead of using a synthetic stream name.
+    std::vector<wchar_t> absolute(32768);
+    const DWORD length = GetFullPathNameW(path, static_cast<DWORD>(absolute.size()), absolute.data(), nullptr);
+    if (!length) return HRESULT_FROM_WIN32(GetLastError());
+    if (length >= absolute.size()) return HRESULT_FROM_WIN32(ERROR_FILENAME_EXCED_RANGE);
+    DWORD capacity = length * 12 + 32;
+    std::vector<wchar_t> url(capacity);
+    TRY_HR(UrlCreateFromPathW(absolute.data(), url.data(), &capacity, 0));
     ComPtr<IMFMediaEngineClassFactory> factory;
     TRY_HR(CoCreateInstance(CLSID_MFMediaEngineClassFactory, nullptr,
                             CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)));
@@ -94,16 +110,38 @@ HRESULT Player::open(HWND owner, HWND surface, const wchar_t* path, bool useGpu)
     TRY_HR(engine_->SetMuted(TRUE));
     TRY_HR(engine_->SetLoop(TRUE));
     TRY_HR(engine_->SetPreload(MF_MEDIA_ENGINE_PRELOAD_AUTOMATIC));
-    BSTR name = SysAllocString(L"file:///Lunarion.mp4");
+    BSTR name = SysAllocString(url.data());
     if (!name) return E_OUTOFMEMORY;
-    const HRESULT source = engine_->SetSourceFromByteStream(stream.Get(), name);
+    // Automatic preload starts the asynchronous open. Load() here would restart it.
+    const HRESULT source = engine_->SetSource(name);
     SysFreeString(name);
-    TRY_HR(source);
-    return engine_->Load();
+    return source;
+}
+
+MediaEvent Player::details(MediaEvent event) const {
+    if (engine_ && event.type == MF_MEDIA_ENGINE_EVENT_ERROR) {
+        ComPtr<IMFMediaError> error;
+        if (SUCCEEDED(engine_->GetError(&error)) && error) {
+            if (!event.mediaError) event.mediaError = error->GetErrorCode();
+            if (!FAILED(event.result)) event.result = error->GetExtendedErrorCode();
+        }
+    }
+    return event;
+}
+
+ULONG Player::renderedFrames() const {
+    PROPVARIANT stat{};
+    ULONG frames = 0;
+    if (engine_ && SUCCEEDED(engine_->GetStatistics(MF_MEDIA_ENGINE_STATISTIC_FRAMES_RENDERED, &stat))) {
+        if (stat.vt == VT_UI4) frames = stat.ulVal;
+        else if (stat.vt == VT_UI8) frames = static_cast<ULONG>(stat.uhVal.QuadPart);
+    }
+    PropVariantClear(&stat);
+    return frames;
 }
 
 HRESULT Player::resize(HWND surface) {
-    if (!engine_ || !engine_->HasVideo()) return E_FAIL;
+    if (!engine_ || !engine_->HasVideo()) return MF_E_INVALIDMEDIATYPE;
     RECT dst{};
     if (!GetClientRect(surface, &dst) || IsRectEmpty(&dst)) return E_FAIL;
     DWORD w{}, h{};

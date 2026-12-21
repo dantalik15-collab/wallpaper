@@ -10,6 +10,7 @@
 #include <cwchar>
 #include <string>
 #include <utility>
+#include <mferror.h>
 
 namespace lunarion {
 namespace {
@@ -27,6 +28,31 @@ void error(HWND owner, const wchar_t* text, HRESULT code = S_OK) {
         message += number;
     }
     MessageBoxW(owner, message.c_str(), L"Lunarion", MB_OK | MB_ICONERROR);
+}
+
+const wchar_t* mediaReason(MediaEvent event) {
+    if (event.type == MF_MEDIA_ENGINE_EVENT_RESOURCELOST)
+        return L"Windows потеряла устройство вывода видео.";
+    switch (event.result) {
+    case MF_E_TOPO_CODEC_NOT_FOUND:
+        return L"Windows не нашла декодер для этого файла. Проверьте кодек видеодорожки.";
+    case MF_E_UNSUPPORTED_BYTESTREAM_TYPE:
+    case MF_E_INVALID_FILE_FORMAT:
+        return L"Windows не распознала формат файла. Проверьте контейнер MP4.";
+    case E_ACCESSDENIED:
+        return L"Windows отказала в доступе к файлу.";
+    case HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND):
+    case HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND):
+        return L"Windows не нашла видео. Проверьте путь к файлу.";
+    case MF_E_NO_AUDIO_PLAYBACK_DEVICE:
+        return L"Windows не нашла устройство воспроизведения звука.";
+    }
+    switch (event.mediaError) {
+    case MF_MEDIA_ENGINE_ERR_SRC_NOT_SUPPORTED: return L"Windows не смогла открыть этот источник видео.";
+    case MF_MEDIA_ENGINE_ERR_DECODE: return L"Windows сообщила об ошибке декодирования.";
+    case MF_MEDIA_ENGINE_ERR_ENCRYPTED: return L"Файл защищён. Выберите видео без защиты.";
+    default: return L"Media Foundation не смогла воспроизвести видео.";
+    }
 }
 
 HRESULT pickVideo(HWND owner, std::wstring& path) {
@@ -65,6 +91,7 @@ class App {
     Player player_;
     PauseState pause_;
     std::wstring path_;
+    std::wstring firstFailure_;
     bool trayVisible_{};
     bool ready_{};
     bool picking_{};
@@ -105,12 +132,27 @@ class App {
         error(owner_, reason, hr);
     }
 
+    void playbackFailure(const wchar_t* reason, MediaEvent event) {
+        wchar_t detail[160]{};
+        swprintf_s(detail, L"%ls · событие %lu · MF %u · HRESULT 0x%08lX",
+                   player_.gpuRequested() ? L"DXGI" : L"Система", event.type,
+                   static_cast<unsigned>(event.mediaError), static_cast<unsigned long>(event.result));
+        if (player_.gpuRequested()) {
+            firstFailure_ = std::wstring(detail) + L"\n";
+            load(false);
+            return;
+        }
+        const auto message = std::wstring(reason) + L"\n\n" + firstFailure_ + detail +
+            L"\n\nДля проверки выберите Lunarion-Test.mp4 из архива.";
+        fail(message.c_str());
+    }
+
     void syncPlayback() {
         if (ready_ && pause_.paused() != paused_) {
             const bool requested = pause_.paused();
             const HRESULT hr = player_.pause(requested);
             if (FAILED(hr)) {
-                fail(L"Ошибка управления плеером. Выберите видео заново.", hr);
+                playbackFailure(L"Не удалось изменить состояние плеера.", {0, 0, hr});
                 return;
             }
             paused_ = requested;
@@ -121,11 +163,10 @@ class App {
     void load(bool gpu) {
         ready_ = false;
         paused_ = true;
-        HRESULT hr = player_.open(owner_, desktop_.window(), path_.c_str(), gpu);
-        if (FAILED(hr) && player_.gpuRequested())
-            hr = player_.open(owner_, desktop_.window(), path_.c_str(), false);
+        if (gpu) firstFailure_.clear();
+        const HRESULT hr = player_.open(owner_, desktop_.window(), path_.c_str(), gpu);
         if (FAILED(hr)) {
-            fail(L"Не удалось открыть видео. Проверьте файл MP4 и компоненты мультимедиа Windows.", hr);
+            playbackFailure(L"Не удалось открыть файл или запустить плеер.", {0, 0, hr});
             return;
         }
         deadline_ = GetTickCount64() + 20000;
@@ -202,12 +243,15 @@ class App {
         }
     }
 
-    void mediaEvent(LPARAM event) {
+    void mediaEvent(MediaEvent notice) {
+        const auto event = notice.type;
         if (!desktop_.valid()) return;
         if (event == MF_MEDIA_ENGINE_EVENT_CANPLAY || event == MF_MEDIA_ENGINE_EVENT_FORMATCHANGE) {
             if (!ready_ && event != MF_MEDIA_ENGINE_EVENT_CANPLAY) return;
-            if (FAILED(player_.resize(desktop_.window()))) {
-                fail(L"Не удалось вывести изображение. Проверьте наличие видеодорожки в MP4.");
+            const HRESULT hr = player_.resize(desktop_.window());
+            if (FAILED(hr)) {
+                playbackFailure(hr == MF_E_INVALIDMEDIATYPE ? L"Нет доступной видеодорожки."
+                                                           : L"Ошибка вывода на рабочий стол.", {event, 0, hr});
                 return;
             }
             if (!ready_) {
@@ -218,10 +262,9 @@ class App {
                 ShowWindow(desktop_.window(), SW_SHOWNOACTIVATE);
                 syncPlayback();
             }
-        } else if (player_.gpuRequested()) {
-            load(false);
         } else {
-            fail(L"Ошибка декодирования MP4. Попробуйте другой ролик H.264.");
+            const auto detail = player_.details(notice);
+            playbackFailure(mediaReason(detail), detail);
         }
     }
 
@@ -229,8 +272,7 @@ class App {
         if (!path_.empty()) {
             if (!desktop_.valid()) attach();
             else if (deadline_ && GetTickCount64() >= deadline_) {
-                if (player_.gpuRequested()) load(false);
-                else fail(L"Истекло время ожидания видео. Выберите другой MP4.");
+                playbackFailure(L"Истекло время ожидания видео.", {0, 0, HRESULT_FROM_WIN32(ERROR_TIMEOUT)});
             }
             if (!pause_.suspended && !pause_.displayOff && !pause_.locked)
                 pause_.fullscreen = fullscreenOnPrimary();
@@ -251,7 +293,7 @@ class App {
             if (l == WM_RBUTTONUP || l == WM_LBUTTONUP) menu();
             return 0;
         case mediaMessage:
-            if (player_.current(w)) mediaEvent(l);
+            if (player_.current(w)) mediaEvent(MediaEvent::unpack(l));
             return 0;
         case WM_DISPLAYCHANGE:
             clearSurface(); // reattach with the new primary display geometry on the next tick
