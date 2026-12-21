@@ -1,0 +1,211 @@
+<Window x:Class="Lunarion.Library" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Lunarion" Icon="lunarion.ico"
+        Width="1320" Height="830" MinWidth="640" MinHeight="460" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="14" Background="#0E0E15" Foreground="#F4F3FC"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" AllowDrop="True"
+        DragOver="DragFiles" Drop="DropFiles" PreviewKeyDown="Keys" SizeChanged="Resize" StateChanged="StateChange">
+ <WindowChrome.WindowChrome>
+  <WindowChrome CaptionHeight="46" GlassFrameThickness="0" ResizeBorderThickness="6" CornerRadius="0" UseAeroCaptionButtons="False"/>
+ </WindowChrome.WindowChrome>
+ <Grid x:Name="Frame">
+  <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition/></Grid.RowDefinitions>
+  <Border Background="#111119" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+   <DockPanel LastChildFill="False">
+    <StackPanel Orientation="Horizontal" Margin="18,0">
+     <Image Source="lunarion.ico" Width="39" Height="39" RenderOptions.BitmapScalingMode="HighQuality"/>
+     <TextBlock Text="Lunarion" FontSize="22" FontWeight="Bold" Margin="9,0" VerticalAlignment="Center"/>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+     <Button Width="48" Click="Minimize" ToolTip="Свернуть"><Path Data="M2,10 H14" Height="2" Width="12"/></Button>
+     <Button Width="48" Click="Maximize" ToolTip="Развернуть или восстановить"><Path Data="M2,2 H14 V14 H2 Z" Height="12" Width="12"/></Button>
+     <Button Width="48" Click="Dismiss" ToolTip="Закрыть библиотеку"><Path Data="{StaticResource Close}" Height="13" Width="13"/></Button>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+  <Grid Grid.Row="1">
+   <Grid.ColumnDefinitions><ColumnDefinition x:Name="NavWidth" Width="200"/><ColumnDefinition/></Grid.ColumnDefinitions>
+   <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="11,12">
+    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#191825" Offset="0"/><GradientStop Color="#101018" Offset="1"/></LinearGradientBrush></Border.Background>
+    <DockPanel LastChildFill="False">
+     <StackPanel DockPanel.Dock="Top" x:Name="Navigation">
+      <Button Style="{StaticResource Nav}" Click="Navigate" Tag="All" ToolTip="Библиотека">
+       <StackPanel Orientation="Horizontal"><Path Data="M2,2 H10 V10 H2 Z M14,2 H22 V10 H14 Z M2,14 H10 V22 H2 Z M14,14 H22 V22 H14 Z"/><TextBlock Style="{StaticResource Label}" Text="Библиотека"/></StackPanel>
+      </Button>
+      <Button Style="{StaticResource Nav}" Click="Navigate" Tag="Favorites" ToolTip="Избранное">
+       <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Heart}"/><TextBlock Style="{StaticResource Label}" Text="Избранное"/></StackPanel>
+      </Button>
+      <Button Style="{StaticResource Nav}" Click="Navigate" Tag="Mine" ToolTip="Мои видео">
+       <StackPanel Orientation="Horizontal"><Path Data="M2,6 Q2,4 4,4 H10 L13,7 H20 Q22,7 22,9 V19 Q22,21 20,21 H4 Q2,21 2,19 Z M2,11 H22"/><TextBlock Style="{StaticResource Label}" Text="Мои видео"/></StackPanel>
+      </Button>
+      <Button Style="{StaticResource Nav}" Click="Navigate" Tag="BuiltIn" ToolTip="Коллекция Lunarion">
+       <StackPanel Orientation="Horizontal"><Path Data="M12,2 L22,7 L12,12 L2,7 Z M2,12 L12,17 L22,12 M2,17 L12,22 L22,17"/><TextBlock Style="{StaticResource Label}" Text="Встроенные"/></StackPanel>
+      </Button>
+     </StackPanel>
+     <Button x:Name="Preferences" Style="{StaticResource Nav}" DockPanel.Dock="Bottom" Click="Navigate" Tag="Settings" ToolTip="Настройки">
+      <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Sliders}"/><TextBlock Style="{StaticResource Label}" Text="Настройки"/></StackPanel>
+     </Button>
+    </DockPanel>
+   </Border>
+   <Grid Grid.Column="1" x:Name="Body">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto" x:Name="PaneSpace"/></Grid.ColumnDefinitions>
+    <Grid x:Name="Gallery" Margin="20,14,20,0">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="66"/></Grid.RowDefinitions>
+     <DockPanel>
+      <Button DockPanel.Dock="Right" Click="Import" Style="{StaticResource Primary}" ToolTip="Добавить MP4  ·  Ctrl+O">
+       <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Plus}" Stroke="White" Width="14"/><TextBlock Text="Добавить" Margin="10,0,0,0"/></StackPanel>
+      </Button>
+      <TextBlock x:Name="TitleText" Text="Библиотека" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center"/>
+     </DockPanel>
+     <DockPanel Grid.Row="1" Margin="0,13,0,12">
+      <Button DockPanel.Dock="Right" x:Name="Drawer" Style="{StaticResource Field}" Click="TogglePane" ToolTip="Свойства видео" Margin="10,0,0,0" Width="42">
+       <Path Data="M2,3 H22 V21 H2 Z M14,3 V21"/>
+      </Button>
+      <Button DockPanel.Dock="Right" x:Name="Sort" Style="{StaticResource Field}" Click="SortItems" Margin="10,0,0,0" ToolTip="Изменить порядок">
+       <StackPanel Orientation="Horizontal"><Path Data="M2,4 H22 M2,12 H16 M2,20 H10"/><TextBlock x:Name="SortText" Text="По добавлению" Margin="10,0,4,0"/></StackPanel>
+      </Button>
+      <Border Background="#1A1A25" BorderThickness="1" BorderBrush="#39394B" CornerRadius="9" Height="39">
+       <DockPanel Margin="12,0,3,0">
+        <Path Data="M17,10 A7,7 0 1 1 3,10 A7,7 0 1 1 17,10 M15,15 L22,22" Margin="0,0,10,0"/>
+        <Button x:Name="ClearSearch" DockPanel.Dock="Right" Visibility="Collapsed" Click="Clear" ToolTip="Очистить"><Path Data="{StaticResource Close}" Width="12"/></Button>
+        <Grid>
+         <TextBlock x:Name="Hint" Text="Поиск обоев" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+         <TextBox x:Name="Search" AutomationProperties.Name="Поиск обоев" Background="Transparent" BorderThickness="0" Foreground="White" CaretBrush="White"
+                  VerticalContentAlignment="Center" TextChanged="SearchChanged" SelectionBrush="#9C66FC"/>
+        </Grid>
+       </DockPanel>
+      </Border>
+     </DockPanel>
+     <Grid Grid.Row="2">
+      <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ScrollChanged="Scrolled" Margin="-5,0,-5,0">
+       <WrapPanel x:Name="Tiles"/>
+      </ScrollViewer>
+      <StackPanel x:Name="Empty" Visibility="Collapsed" VerticalAlignment="Center">
+       <Path Data="{StaticResource Film}" Width="38" Height="38" Stroke="{StaticResource Lav}"/>
+       <TextBlock x:Name="EmptyText" TextWrapping="Wrap" TextAlignment="Center" FontSize="17" Margin="14" Foreground="{StaticResource Muted}"/>
+      </StackPanel>
+     </Grid>
+     <Border Grid.Row="3" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+      <DockPanel VerticalAlignment="Center">
+       <Button x:Name="Monitor" Style="{StaticResource Field}" Click="ShowActive" ToolTip="Показать текущие обои">
+        <StackPanel Orientation="Horizontal"><Path Data="M2,3 H22 V17 H2 Z M12,17 V21 M8,21 H16"/><TextBlock x:Name="ScreenText" Text="Монитор 1" Margin="10,0,2,0"/></StackPanel>
+       </Button>
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Height="39">
+        <Button x:Name="PauseButton" Click="PauseDesktop" Width="42" Background="#282736" ToolTip="Пауза"><Path x:Name="PauseIcon" Data="{StaticResource Pause}" Width="14"/></Button>
+        <Button x:Name="StopButton" Click="StopDesktop" Width="42" ToolTip="Вернуть фон Windows"><Path Data="M5,5 H19 V19 H5 Z" Width="13"/></Button>
+        <Button Click="Navigate" Tag="Settings" Width="42" ToolTip="Производительность"><Path Data="{StaticResource Sliders}"/></Button>
+       </StackPanel>
+       <StackPanel VerticalAlignment="Center" Margin="16,0,8,0">
+        <TextBlock x:Name="ActiveName" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+        <TextBlock x:Name="EngineState" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="#71DCB7"/>
+       </StackPanel>
+      </DockPanel>
+     </Border>
+    </Grid>
+    <Border Grid.ColumnSpan="2" x:Name="Shade" Background="#72000000" Visibility="Collapsed" MouseDown="HidePane"/>
+    <Border Grid.Column="1" x:Name="Pane" Width="320" HorizontalAlignment="Right" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
+     <DockPanel>
+      <DockPanel DockPanel.Dock="Top" Margin="16,13,6,12">
+       <Button DockPanel.Dock="Right" Click="TogglePane" ToolTip="Закрыть свойства"><Path Data="{StaticResource Close}" Width="13"/></Button>
+       <TextBlock Text="{Binding Title}" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding FullPath}"/>
+      </DockPanel>
+      <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="16,0" Height="66">
+       <DockPanel VerticalAlignment="Center">
+        <Button Style="{StaticResource Field}" Click="FullPreview" Margin="0,0,10,0" ToolTip="На весь экран  ·  Пробел" Width="46"><Path Data="M3,9 V3 H9 M15,3 H21 V9 M21,15 V21 H15 M9,21 H3 V15"/></Button>
+        <Button x:Name="ApplyButton" Style="{StaticResource Primary}" Click="Apply">
+         <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Check}" Stroke="White"/><TextBlock Text="Применить" Margin="10,0,0,0"/></StackPanel>
+        </Button>
+       </DockPanel>
+      </Border>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <StackPanel Margin="16,0,16,14">
+        <Grid x:Name="PreviewBox" Background="#0C0C11" Height="162">
+         <Image Source="{Binding Cover}" Stretch="UniformToFill"/>
+         <MediaElement x:Name="Movie" Visibility="Collapsed" LoadedBehavior="Manual" UnloadedBehavior="Close" IsMuted="True" Stretch="Uniform"
+                       MediaEnded="Loop" MediaFailed="MovieFailed"/>
+         <Button x:Name="PreviewButton" Click="PlayPreview" ToolTip="Предпросмотр" Background="#960B0918" Width="43" Height="43">
+          <Path x:Name="PreviewIcon" Data="{StaticResource Play}" Stroke="White" Fill="White"/>
+         </Button>
+        </Grid>
+        <TextBlock Text="{Binding Issue}" Foreground="#FFA897" TextWrapping="Wrap"/>
+        <DockPanel Margin="0,5,0,0">
+         <TextBlock Text="{Binding Duration}" DockPanel.Dock="Right" Foreground="{StaticResource Lav}"/>
+         <TextBlock Text="{Binding Origin}" Style="{StaticResource Small}"/>
+        </DockPanel>
+        <Border Style="{StaticResource Rule}"/>
+        <TextBlock Text="Сведения о видео" FontWeight="SemiBold" FontSize="17" Margin="0,0,0,8"/>
+        <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+         <StackPanel TextElement.Foreground="{StaticResource Muted}">
+          <TextBlock Text="Формат" Margin="0,6"/><TextBlock Text="Разрешение" Margin="0,6"/>
+          <TextBlock Text="Частота кадров" Margin="0,6"/><TextBlock Text="Размер файла" Margin="0,6"/>
+         </StackPanel>
+         <StackPanel Grid.Column="1" TextBlock.TextAlignment="Right">
+          <TextBlock Text="MP4" Margin="0,6"/><TextBlock Text="{Binding Resolution}" Margin="0,6"/>
+          <TextBlock Text="{Binding Rate}" Margin="0,6"/><TextBlock Text="{Binding Size}" Margin="0,6"/>
+         </StackPanel>
+        </Grid>
+        <Border Style="{StaticResource Rule}"/>
+        <Button Style="{StaticResource Field}" Click="ToggleFavorite">
+         <StackPanel Orientation="Horizontal"><Path x:Name="DetailHeart" Data="{StaticResource Heart}"/><TextBlock x:Name="FavoriteText" Margin="10,0,0,0"/></StackPanel>
+        </Button>
+        <Button Click="Reveal" Content="Открыть папку с файлом" Margin="0,8,0,0"/>
+        <Button x:Name="RemoveButton" Click="Remove" Foreground="#ECA4B5" Content="Убрать из библиотеки" ToolTip="Исходное видео останется на диске"/>
+       </StackPanel>
+      </ScrollViewer>
+     </DockPanel>
+    </Border>
+   </Grid>
+   <ScrollViewer Grid.Column="1" x:Name="Options" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="28,20" MaxWidth="1050">
+     <TextBlock Text="Настройки" FontSize="27" FontWeight="SemiBold"/>
+     <TextBlock Text="Производительность" FontSize="19" Margin="0,24,0,12" FontWeight="SemiBold"/>
+     <Border Background="{StaticResource Panel}" CornerRadius="14" Padding="20" BorderThickness="1" BorderBrush="{StaticResource Line}">
+      <StackPanel>
+       <DockPanel>
+        <CheckBox x:Name="Unload" DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="16,0,0,0" Click="ChangeUnload" AutomationProperties.Name="Выгружать плеер"/>
+        <StackPanel>
+         <TextBlock Text="Выгружать плеер через 10 секунд" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+         <TextBlock Style="{StaticResource Small}" Margin="0,6,0,0" Text="В полноэкранной игре обои сразу встанут на паузу. Выгрузка дополнительно освободит память. При возврате возможна короткая задержка."/>
+        </StackPanel>
+       </DockPanel>
+       <Border Style="{StaticResource Rule}"/>
+       <DockPanel>
+        <CheckBox x:Name="AutoPreview" DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="16,0,0,0" Click="ChangePreview" AutomationProperties.Name="Автопросмотр"/>
+        <StackPanel>
+         <TextBlock Text="Автопросмотр выбранного видео" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+         <TextBlock Style="{StaticResource Small}" Margin="0,6,0,0" Text="Воспроизводить ролик в панели свойств без звука. При сворачивании окна просмотр остановится."/>
+        </StackPanel>
+       </DockPanel>
+       <Border Style="{StaticResource Rule}"/>
+       <DockPanel>
+        <Button DockPanel.Dock="Right" x:Name="MeasureButton" Style="{StaticResource Field}" Content="Замерить" Click="MeasureClick" Margin="16,0,0,0"/>
+        <StackPanel>
+         <TextBlock Text="Диагностика ядра" FontSize="16" FontWeight="SemiBold"/>
+         <TextBlock Style="{StaticResource Small}" Margin="0,6,0,0" Text="За 3 секунды проверим нагрузку на ЦП, видеодекодер и память. Сначала примените обои."/>
+        </StackPanel>
+       </DockPanel>
+      </StackPanel>
+     </Border>
+     <TextBlock Text="Запуск" FontSize="19" Margin="0,24,0,12" FontWeight="SemiBold"/>
+     <Border Background="{StaticResource Panel}" CornerRadius="14" Padding="20" BorderThickness="1" BorderBrush="{StaticResource Line}">
+      <DockPanel>
+       <CheckBox x:Name="Startup" DockPanel.Dock="Right" Style="{StaticResource Switch}" Click="ChangeStartup" Margin="16,0,0,0" AutomationProperties.Name="Автозапуск"/>
+       <StackPanel>
+        <TextBlock x:Name="StartupLabel" Text="Запускать при входе в Windows" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock Style="{StaticResource Small}" Margin="0,6,0,0" Text="Lunarion восстановит последние обои в фоновом режиме. Библиотеку можно открыть нажатием на полумесяц в трее."/>
+       </StackPanel>
+      </DockPanel>
+     </Border>
+     <TextBlock Text="Lunarion   ·   0.2.0   ·   Windows x64" Style="{StaticResource Small}" Margin="0,25,0,0"/>
+    </StackPanel>
+   </ScrollViewer>
+   <Border Grid.Column="1" x:Name="Notice" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="20,0,20,80"
+           Background="#312741" CornerRadius="10" BorderThickness="1" BorderBrush="#7757A4" Padding="15,10">
+    <DockPanel>
+     <Button x:Name="Undo" DockPanel.Dock="Right" Content="Отменить" Click="UndoClick" Foreground="{StaticResource Lav}" Margin="10,0,0,0"/>
+     <TextBlock x:Name="NoticeText" TextWrapping="Wrap" VerticalAlignment="Center"/>
+    </DockPanel>
+   </Border>
+  </Grid>
+ </Grid>
+</Window>

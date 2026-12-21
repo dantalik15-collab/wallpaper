@@ -20,12 +20,24 @@ jobs:
       - name: Build and test with MSVC
         shell: pwsh
         run: ./build.ps1
+      - name: Upload UI checks
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Lunarion-UI-checks
+          path: artifacts/ui-checks/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload portable Windows build
         uses: actions/upload-artifact@v4
         with:
           name: Lunarion-win-x64
           path: |
             artifacts/Lunarion/Lunarion.Core.exe
+            artifacts/Lunarion/Lunarion.exe
+            artifacts/Lunarion/Lunarion.exe.config
+            artifacts/Lunarion/Lunarion.Media.dll
+            artifacts/Lunarion/Samples/*.mp4
             artifacts/Lunarion/quickstart.md
             artifacts/Lunarion/Lunarion-Test.mp4
           if-no-files-found: error

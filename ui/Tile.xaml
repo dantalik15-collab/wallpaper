@@ -1,0 +1,32 @@
+<UserControl x:Class="Lunarion.Tile" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Margin="5,2,5,9">
+ <Border x:Name="Outline" CornerRadius="14" BorderThickness="2" BorderBrush="Transparent" Background="#1B1B26">
+  <Grid>
+   <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="45"/></Grid.RowDefinitions>
+   <Border x:Name="Art" Background="#242333" CornerRadius="11,11,0,0" SizeChanged="ArtSize">
+    <Grid>
+     <Path Data="{StaticResource Film}" Stroke="#89849B" Width="28" Height="28"/>
+     <Image Source="{Binding Cover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+     <Border Background="#B00C0A17" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="7" Margin="10" Padding="7">
+      <Path Data="{StaticResource Film}" Width="13" Height="13" Stroke="White" StrokeThickness="1.2"/>
+     </Border>
+     <Border x:Name="Mark" Background="{StaticResource Violet}" Width="28" Height="28" CornerRadius="14" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10">
+      <Path Data="{StaticResource Check}" Width="14" Height="14" Stroke="White" StrokeThickness="2"/>
+     </Border>
+     <TextBlock Text="{Binding Issue}" Background="#A614131C" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="5" FontSize="12"/>
+    </Grid>
+   </Border>
+   <TextBlock Grid.Row="1" Text="{Binding Title}" Margin="12,0,43,0" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+   <Button x:Name="Pick" Grid.RowSpan="2" ToolTip="{Binding FullPath}" AutomationProperties.Name="{Binding Title}"/>
+   <Button x:Name="Like" Grid.Row="1" HorizontalAlignment="Right" Width="39" Margin="0,3,3,3" ToolTip="Избранное">
+    <Path Data="{StaticResource Heart}" Width="16" Height="16">
+     <Path.Style><Style TargetType="Path" BasedOn="{StaticResource {x:Type Path}}">
+      <Style.Triggers><DataTrigger Binding="{Binding Favorite}" Value="True">
+       <Setter Property="Stroke" Value="{StaticResource Lav}"/><Setter Property="Fill" Value="{StaticResource Lav}"/>
+      </DataTrigger></Style.Triggers>
+     </Style></Path.Style>
+    </Path>
+   </Button>
+  </Grid>
+ </Border>
+</UserControl>

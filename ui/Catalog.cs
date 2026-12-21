@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Lunarion
+{
+    [DataContract]
+    sealed class Entry : INotifyPropertyChanged
+    {
+        [DataMember] public string FileName { get; set; }
+        [DataMember] public bool Favorite { get; set; }
+        [DataMember] public bool Bundled { get; set; }
+        public string FullPath => Bundled ? Path.Combine(Catalog.Samples, FileName) : FileName;
+        public string Title => Bundled && Catalog.Titles.TryGetValue(FileName, out var name)
+            ? name : Path.GetFileNameWithoutExtension(FileName);
+        public string Origin => Bundled ? "Коллекция Lunarion" : "Мои видео";
+        public BitmapSource Cover { get; private set; }
+        public string Resolution { get; private set; } = "—";
+        public string Rate { get; private set; } = "—";
+        public string Duration { get; private set; } = "—";
+        public string Size { get; private set; } = "—";
+        public string Issue { get; private set; }
+        public bool Loaded { get; private set; }
+        public event PropertyChangedEventHandler PropertyChanged;
+        public void Changed() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct VideoInfo
+        {
+            public int Width, Height, ThumbWidth, ThumbHeight;
+            public double Fps, Seconds;
+        }
+
+        [DllImport("Lunarion.Media.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
+        static extern int ReadCover(string path, out VideoInfo info, [Out] byte[] pixels, int limit);
+
+        // Called from one worker at a time. Only frozen bitmaps cross to the UI.
+        public Action Decode()
+        {
+            const int limit = 512;
+            var bytes = new byte[limit * limit * 4];
+            try
+            {
+                var length = new FileInfo(FullPath).Length;
+                int result = ReadCover(FullPath, out var info, bytes, limit);
+                BitmapSource cover = null;
+                if (result >= 0)
+                {
+                    cover = BitmapSource.Create(info.ThumbWidth, info.ThumbHeight, 96, 96,
+                        PixelFormats.Bgr32, null, bytes, info.ThumbWidth * 4);
+                    cover.Freeze();
+                }
+                return () =>
+                {
+                    Loaded = true;
+                    Cover = cover;
+                    Issue = cover == null ? "Миниатюра недоступна" : null;
+                    if (info.Width > 0) Resolution = $"{info.Width} × {info.Height}";
+                    if (info.Fps > 0) Rate = $"{info.Fps:0.##} кадр/с";
+                    if (info.Seconds > 0 && info.Seconds < 8640000)
+                    {
+                        var span = TimeSpan.FromSeconds(info.Seconds);
+                        Duration = $"{(int)span.TotalMinutes:00}:{span.Seconds:00}";
+                    }
+                    Size = $"{length / 1048576.0:0.0} МиБ";
+                    Changed();
+                };
+            }
+            catch (Exception e)
+            {
+                var issue = e is IOException || e is UnauthorizedAccessException
+                    ? "Файл недоступен" : "Проверьте Lunarion.Media.dll";
+                return () => { Loaded = true; Issue = issue; Changed(); };
+            }
+        }
+
+        public void ForgetCover() { Cover = null; Loaded = false; Changed(); }
+    }
+
+    sealed class Catalog
+    {
+        public static readonly string Samples = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Samples");
+        public static readonly Dictionary<string, string> Titles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Moonlake.mp4"] = "Лунное озеро", ["Sunset.mp4"] = "Закат",
+            ["Tokyo.mp4"] = "Токио", ["Depths.mp4"] = "Глубина", ["Forest.mp4"] = "Тихий лес",
+            ["Mars.mp4"] = "Марс", ["Lighthouse.mp4"] = "Маяк", ["Aurora.mp4"] = "Полярная ночь",
+            ["Temple.mp4"] = "Осенний храм"
+        };
+        readonly string file;
+        readonly DataContractJsonSerializer json = new DataContractJsonSerializer(typeof(List<Entry>));
+        public readonly List<Entry> Items = new List<Entry>();
+        public bool Recovered { get; private set; }
+
+        public Catalog(string directory)
+        {
+            Directory.CreateDirectory(directory);
+            file = Path.Combine(directory, "library.json");
+            if (File.Exists(file))
+            {
+                try
+                {
+                    using (var stream = File.OpenRead(file))
+                    {
+                        var saved = (List<Entry>)json.ReadObject(stream);
+                        foreach (var entry in saved)
+                        {
+                            if (entry?.FileName == null || (entry.Bundled && !Titles.ContainsKey(entry.FileName))) continue;
+                            if (ValidPath(entry.FullPath) && Find(entry.FullPath) == null) Items.Add(entry);
+                        }
+                    }
+                    return;
+                }
+                catch (Exception e) when (!(e is IOException || e is UnauthorizedAccessException))
+                {
+                    File.Move(file, file + "." + DateTime.UtcNow.Ticks + ".bak");
+                    Recovered = true;
+                    Items.Clear();
+                }
+            }
+            foreach (var name in Titles.Keys)
+                if (File.Exists(Path.Combine(Samples, name))) Items.Add(new Entry { FileName = name, Bundled = true });
+        }
+
+        public static bool ValidPath(string path) => !string.IsNullOrWhiteSpace(path) && path.Length > 3 &&
+            path[1] == ':' && path[2] == '\\' && path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) &&
+            path.IndexOfAny(Path.GetInvalidPathChars()) == -1;
+
+        public Entry Find(string path) => Items.FirstOrDefault(e => string.Equals(e.FullPath, path, StringComparison.OrdinalIgnoreCase));
+
+        public Entry Add(string path)
+        {
+            if (!ValidPath(path) || !File.Exists(path)) return null;
+            path = Path.GetFullPath(path);
+            var existing = Find(path);
+            if (existing != null) return existing;
+            bool sample = string.Equals(Path.GetDirectoryName(path), Samples, StringComparison.OrdinalIgnoreCase)
+                && Titles.ContainsKey(Path.GetFileName(path));
+            var item = new Entry { FileName = sample ? Path.GetFileName(path) : path, Bundled = sample };
+            Items.Insert(0, item);
+            return item;
+        }
+
+        public void Save()
+        {
+            var temp = file + ".tmp";
+            using (var stream = File.Create(temp)) json.WriteObject(stream, Items);
+            if (File.Exists(file)) File.Replace(temp, file, null);
+            else File.Move(temp, file);
+        }
+    }
+}

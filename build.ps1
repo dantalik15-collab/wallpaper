@@ -9,7 +9,16 @@ try {
     if ($LASTEXITCODE) { throw 'Tests failed' }
     cmake --install build/windows --config Release --prefix artifacts/Lunarion
     if ($LASTEXITCODE) { throw 'Installation failed' }
-    $files = @('artifacts/Lunarion/Lunarion.Core.exe', 'artifacts/Lunarion/quickstart.md', 'artifacts/Lunarion/Lunarion-Test.mp4')
+    dotnet build ui/Lunarion.csproj -c Release -o artifacts/Lunarion
+    if ($LASTEXITCODE) { throw 'Library compilation failed' }
+    $folder = (Resolve-Path 'artifacts/Lunarion').Path
+    New-Item -ItemType Directory -Force "$folder/Samples" | Out-Null
+    Copy-Item 'Samples/*.mp4' "$folder/Samples/"
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        & ./tests/library.ps1 -Folder $folder
+    }
+    $files = @('Lunarion.Core.exe','Lunarion.exe','Lunarion.exe.config','Lunarion.Media.dll',
+               'quickstart.md','Lunarion-Test.mp4','Samples') | ForEach-Object { Join-Path $folder $_ }
     Compress-Archive -Path $files -DestinationPath artifacts/Lunarion-win-x64.zip -Force
     Get-FileHash artifacts/Lunarion/Lunarion.Core.exe -Algorithm SHA256
 } finally {

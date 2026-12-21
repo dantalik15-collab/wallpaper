@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Lunarion VERSION 0.1.4 LANGUAGES CXX)
+project(Lunarion VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,6 +17,10 @@ if(WIN32)
     target_compile_definitions(lunarion_player PUBLIC
         UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
     target_link_libraries(lunarion_player PUBLIC shlwapi ole32 oleaut32 uuid user32 mfplat mfuuid d3d11 mfreadwrite pdh psapi advapi32)
+    add_library(Lunarion.Media SHARED src/thumbnail.cpp)
+    set_target_properties(Lunarion.Media PROPERTIES PREFIX "")
+    target_link_libraries(Lunarion.Media PRIVATE lunarion_player)
+    install(TARGETS Lunarion.Media RUNTIME DESTINATION .)
     add_executable(Lunarion.Core WIN32 src/app.rc src/main.cpp src/desktop.cpp)
     target_link_libraries(Lunarion.Core PRIVATE lunarion_player shell32 dwmapi wtsapi32)
     if(MSVC)

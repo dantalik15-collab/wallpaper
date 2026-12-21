@@ -5,6 +5,7 @@
 #include "settings.h"
 
 #include <shellapi.h>
+#include <shlwapi.h>
 #include <shobjidl.h>
 #include <wtsapi32.h>
 #include <powrprof.h>
@@ -19,10 +20,33 @@ namespace lunarion {
 namespace {
 constexpr UINT trayMessage = WM_APP + 1;
 constexpr UINT chooseMessage = WM_APP + 3;
+constexpr UINT stateMessage = WM_APP + 8;
 constexpr UINT_PTR heartbeat = 1;
 constexpr UINT_PTR reportTimer = 2;
 constexpr wchar_t controllerClass[] = L"Lunarion.Controller";
-enum Command : UINT { choose = 1, pauseToggle, stop, exitApp, unloadToggle, startupToggle, report };
+enum Command : UINT { choose = 1, pauseToggle, stop, exitApp, unloadToggle, startupToggle, report, library };
+
+std::wstring libraryExe() {
+    std::wstring path(32768, L'\0');
+    const auto count = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    if (!count || count >= path.size()) return {};
+    path.resize(count);
+    return path.substr(0, path.find_last_of(L"\\") + 1) + L"Lunarion.exe";
+}
+
+bool libraryWindow(HWND sender) {
+    DWORD pid{};
+    if (!sender || !GetWindowThreadProcessId(sender, &pid)) return false;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return false;
+    DWORD count = 32768;
+    std::wstring path(count, L'\0');
+    const bool ok = QueryFullProcessImageNameW(process, 0, path.data(), &count) != FALSE;
+    CloseHandle(process);
+    if (!ok) return false;
+    path.resize(count);
+    return !_wcsicmp(path.c_str(), libraryExe().c_str());
+}
 
 void error(HWND owner, const wchar_t* text, HRESULT code = S_OK) {
     std::wstring message(text);
@@ -225,7 +249,7 @@ class App {
         auto path = resolveVideo(input);
         if (path.empty()) {
             if (!restoring) error(owner_, L"Выберите существующий файл MP4 с видеодорожкой H.264.");
-            else if (!quietStartup_) PostMessageW(owner_, chooseMessage, 0, 0);
+            else if (!quietStartup_) return;
             else {
                 failed_ = true;
                 quietStartup_ = false;
@@ -282,7 +306,17 @@ class App {
         const auto message = videoInfo(path_.c_str()) + L"\n" + status() + L" · " + mode +
             L"\n\n" + numbers + L"\nВыгрузок с момента выбора видео — " +
             std::to_wstring(unloads_) + unloadReport_.summary() + L"\n\nCtrl+C — скопировать отчёт";
-        MessageBoxW(owner_, message.c_str(), L"Lunarion 0.1.4 · Диагностика", MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(owner_, message.c_str(), L"Lunarion 0.2.0 · Диагностика", MB_OK | MB_ICONINFORMATION);
+    }
+
+    void showLibrary() {
+        const auto exe = libraryExe();
+        if (exe.empty() || GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            browse(); // Standalone Core builds still work without the UI.
+            return;
+        }
+        if (reinterpret_cast<INT_PTR>(ShellExecuteW(owner_, L"open", exe.c_str(), nullptr, nullptr, SW_SHOW)) <= 32)
+            error(owner_, L"Не удалось открыть библиотеку. Проверьте файлы Lunarion.");
     }
 
     void menu() {
@@ -292,6 +326,7 @@ class App {
         const UINT disabled = path_.empty() ? MF_GRAYED : MF_ENABLED;
         AppendMenuW(popup, MF_GRAYED, 0, status());
         AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(popup, MF_STRING, library, L"Открыть библиотеку");
         AppendMenuW(popup, MF_STRING, choose, L"Выбрать видео…");
         AppendMenuW(popup, MF_STRING | disabled, pauseToggle,
                     pause_.manual ? L"Снять ручную паузу" : L"Пауза вручную");
@@ -313,7 +348,12 @@ class App {
                                              position.x, position.y, 0, owner_, nullptr);
         DestroyMenu(popup);
         PostMessageW(owner_, WM_NULL, 0, 0);
+        execute(command);
+    }
+
+    void execute(UINT command) {
         switch (command) {
+        case library: showLibrary(); break;
         case choose: browse(); break;
         case pauseToggle:
             pause_.manual = !pause_.manual;
@@ -330,6 +370,7 @@ class App {
             break;
         }
         case startupToggle: {
+            const auto startup = settings_.startup();
             const auto result = settings_.setStartup(startup == Startup::off);
             if (result != ERROR_SUCCESS)
                 error(owner_, result == ERROR_FILENAME_EXCED_RANGE
@@ -415,6 +456,38 @@ class App {
         syncPlayback();
     }
 
+    // Read-only state query and a bounded set of UI actions. All mutations
+    // use the same window thread and handlers as the tray.
+    LRESULT libraryAction(HWND sender, const COPYDATASTRUCT* data) {
+        if (!data || picking_ || !libraryWindow(sender)) return FALSE;
+        if (data->dwData == 1) {
+            if (!data->lpData || data->cbData < 2 || data->cbData > 65536 ||
+                data->cbData % sizeof(wchar_t)) return FALSE;
+            std::wstring file(static_cast<const wchar_t*>(data->lpData), data->cbData / sizeof(wchar_t));
+            if (file.find(L'\0') != std::wstring::npos || file.size() < 4 ||
+                file[1] != L':' || file[2] != L'\\' || PathIsUNCW(file.c_str()) ||
+                resolveVideo(file).empty()) return FALSE;
+            ReplyMessage(TRUE);
+            select(file);
+            return TRUE;
+        }
+        if (data->cbData != 0) return FALSE;
+        UINT command{};
+        switch (data->dwData) {
+        case 2: if (path_.empty()) return FALSE;
+                command = pauseToggle; break;
+        case 3: command = stop; break;
+        case 4: command = unloadToggle; break;
+        case 5: command = startupToggle; break;
+        case 6: if (!ready_ || diagnostics_.active()) return FALSE;
+                command = report; break;
+        default: return FALSE;
+        }
+        ReplyMessage(TRUE);
+        execute(command);
+        return TRUE;
+    }
+
     LRESULT handle(UINT msg, WPARAM w, LPARAM l) {
         if (taskbarCreated_ && msg == taskbarCreated_) {
             trayVisible_ = false;
@@ -423,9 +496,17 @@ class App {
             return 0;
         }
         switch (msg) {
-        case chooseMessage: browse(); return 0;
+        case chooseMessage: showLibrary(); return 0;
+        case stateMessage:
+            return 0x200 | (!path_.empty() ? 1 : 0) | (ready_ ? 2 : 0) |
+                   (pause_.manual ? 4 : 0) | (pause_.paused() ? 8 : 0) |
+                   (fullscreen_.released ? 16 : 0) | (fullscreen_.enabled ? 32 : 0) |
+                   (failed_ ? 64 : 0) | (diagnostics_.active() ? 128 : 0);
+        case WM_COPYDATA:
+            return libraryAction(reinterpret_cast<HWND>(w), reinterpret_cast<const COPYDATASTRUCT*>(l));
         case trayMessage:
-            if (l == WM_RBUTTONUP || l == WM_LBUTTONUP) menu();
+            if (l == WM_LBUTTONUP) showLibrary();
+            if (l == WM_RBUTTONUP) menu();
             return 0;
         case mediaMessage:
             if (player_.current(w)) mediaEvent(MediaEvent::unpack(l));
@@ -532,7 +613,7 @@ public:
         power_ = RegisterPowerSettingNotification(owner_, &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
         if (input) select(input);
         else if (!savedVideo_.empty()) select(savedVideo_, true);
-        else if (!atLogin) PostMessageW(owner_, chooseMessage, 0, 0);
+        if (!input && !atLogin) PostMessageW(owner_, chooseMessage, 0, 0);
 
         MSG msg{};
         while (GetMessageW(&msg, nullptr, 0, 0) > 0) {

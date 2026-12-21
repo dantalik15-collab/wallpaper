@@ -1,0 +1,93 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace Lunarion
+{
+    public partial class Library
+    {
+        internal async Task Smoke(string directory)
+        {
+            try
+            {
+                void Check(bool result, string label)
+                {
+                    if (!result) throw new InvalidOperationException(label);
+                    File.AppendAllText(Path.Combine(directory, "checks.txt"), label + Environment.NewLine);
+                }
+                async Task Shot(string name, int width, int height)
+                {
+                    Width = width; Height = height;
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    UpdateLayout();
+                    var target = new RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    target.Render(this);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(target));
+                    using (var file = File.Create(Path.Combine(directory, name + ".png"))) encoder.Save(file);
+                }
+
+                Check(cards.Count == 9 && selected != null, "Bundled wallpapers");
+                for (int i = 0; i < 250 && (decoding || !selected.Loaded); i++) await Task.Delay(100);
+                foreach (var item in catalog.Items)
+                {
+                    if (!item.Loaded) (await Task.Run(item.Decode))();
+                    Check(item.Cover != null && item.Resolution == "1280 × 720" &&
+                          item.Duration == "00:08" && item.Rate.StartsWith("24"), item.Title + " " + item.Issue);
+                }
+                Favorite(selected);
+                Check(new Catalog(directory).Items.First().Favorite, "Favorite round trip");
+                OpenSection("Favorites");
+                Check(cards.Count == 1, "Favorites filter");
+                OpenSection("All");
+                Search.Text = "токио";
+                Check(cards.Count == 1 && selected.Title == "Токио", "Search");
+                Search.Clear();
+                SelectItem(catalog.Items.First(), true);
+                await Shot("library", 1280, 720);
+                Check(columns == 3 && Pane.IsVisible, $"Window layout, columns = {columns}");
+                await Shot("large", 1920, 1080);
+                Check(columns == 4 && Pane.IsVisible, $"Large layout, columns = {columns}");
+                await Shot("narrow", 800, 540);
+                Check(Shade.IsVisible && Pane.IsVisible, "Overlay on narrow windows");
+                TogglePane(this, null);
+                Check(!Pane.IsVisible, "Close properties");
+                OpenSection("Settings");
+                Check(Options.IsVisible && !Body.IsVisible, "Settings page");
+                await Shot("settings", 1280, 720);
+                string test = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Lunarion-Test.mp4");
+                ImportPaths(new[] { test, test, "bad.txt" });
+                Check(cards.Count == 10 && selected.FullPath == test, "Import with duplicate");
+                Remove(this, null);
+                Check(cards.Count == 9 && File.Exists(test), "Remove without deleting video");
+                UndoClick(this, null);
+                Check(cards.Count == 10, "Undo");
+                if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+                {
+                    var sender = new WindowInteropHelper(this).Handle;
+                    for (int i = 0; i < 60 && !Core.State().HasFlag(Status.Connected); i++) await Task.Delay(100);
+                    var state = Core.State();
+                    Check(state.HasFlag(Status.Connected) && !state.HasFlag(Status.Video), "Core handshake");
+                    Check(Core.Command(sender, ActionId.Unload), "IPC setting");
+                    await Task.Delay(300);
+                    Check((state ^ Core.State()) == Status.Unload, "Core setting changed");
+                    Check(Core.Command(sender, ActionId.Unload), "Restore core setting");
+                    Check(!Core.Command(sender, ActionId.Apply, "invalid"), "Reject invalid source");
+                }
+                Application.Current.Shutdown(0);
+            }
+            catch (Exception ex)
+            {
+                File.WriteAllText(Path.Combine(directory, "failure.txt"), ex.ToString());
+                Application.Current.Shutdown(1);
+            }
+        }
+    }
+}
