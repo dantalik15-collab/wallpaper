@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -37,6 +38,9 @@ namespace Lunarion
                     }
                     var target = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
                     target.Render(Frame);
+                    var corner = new byte[4];
+                    target.CopyPixels(new Int32Rect(width - 9, height - 9, 1, 1), corner, 4, 0);
+                    Check(corner[3] == 255, "Unclipped " + name);
                     var encoder = new PngBitmapEncoder();
                     encoder.Frames.Add(BitmapFrame.Create(target));
                     using (var file = File.Create(Path.Combine(directory, name + ".png"))) encoder.Save(file);
@@ -59,6 +63,12 @@ namespace Lunarion
                 Check(cards.Count == 1 && selected.Title == "Токио", "Search");
                 Search.Clear();
                 SelectItem(catalog.Items.First(), true);
+                // A Canvas lets the client extend beyond the CI desktop without
+                // adding a layout clip or centering a smaller grid on that desktop.
+                var host = new Canvas();
+                Content = null;
+                host.Children.Add(Frame);
+                Content = host;
                 await Shot("compact", 1024, 640);
                 Check(columns == 2 && Pane.IsVisible, $"Compact layout, columns = {columns}");
                 await Shot("library", 1280, 720);

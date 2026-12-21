@@ -48,6 +48,7 @@ namespace Lunarion
                 AutoPreview.IsChecked = !smoke && (Registry.GetValue(PreferencesKey,"AutoPreview",0) as int?) == 1;
                 if (!smoke)
                 {
+                    drawer = Frame.ActualWidth >= 1020;
                     var path = Core.Current;
                     selected = catalog.Add(path);
                     if (selected != null) Save();
@@ -60,6 +61,7 @@ namespace Lunarion
             };
             Closed += (s,e) => { closed = true; statusTimer.Stop(); toastTimer.Stop(); StopMovie(); };
             Scroller.SizeChanged += (s,e) => LayoutCards();
+
         }
 
         void Notify(string text, Action undo = null)
@@ -457,7 +459,10 @@ namespace Lunarion
                 ResizeMode = ResizeMode.NoResize, WindowState = WindowState.Maximized, Content = player, ShowInTaskbar = false };
             view.KeyDown += (s,k) => { if (k.Key == Key.Escape || k.Key == Key.Space) view.Close(); };
             view.MouseLeftButtonDown += (s,k) => view.Close();
-            view.Deactivated += (s,k) => { if (view.IsVisible) view.Close(); };
+            view.Deactivated += (s,k) => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (view.IsVisible && !view.IsActive) view.Close();
+            }));
             view.Closed += (s,k) => player.Close();
             player.MediaEnded += (s,k) => { player.Position = TimeSpan.Zero; player.Play(); };
             player.MediaFailed += (s,k) => { if (view.IsVisible) view.Close(); Notify("Предпросмотр недоступен."); };
@@ -484,6 +489,8 @@ namespace Lunarion
                      (e.Key == Key.Space || e.Key == Key.Enter) &&
                      (cards.Any(x => x.Pick.IsKeyboardFocused) || !(Keyboard.FocusedElement is Button)))
             {
+                var focused = cards.FirstOrDefault(x => x.Pick.IsKeyboardFocused);
+                if (focused != null && focused.Item != selected) SelectItem(focused.Item, true);
                 if (e.Key == Key.Space) FullPreview(sender,e); else Apply(sender,e);
                 e.Handled = true;
             }
