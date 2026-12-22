@@ -1,4 +1,6 @@
 #include "scene.h"
+#include "feed.h"
+#include "widgets.h"
 #include "scene_shader.h"
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -11,11 +13,19 @@ namespace lunarion {
 using Microsoft::WRL::ComPtr;
 #define TRY(call) do { HRESULT result_ = (call); if (FAILED(result_)) return result_; } while(false)
 namespace {
+struct Vec {
+    float x,y,z,w;
+};
+Vec rgb(int c) {
+    return {((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f,c<0 ? 0.f : 1.f};
+}
 struct Params {
     float phase, seconds, effect, alpha;
     float speed, density, sine, cosine;
     float x,y,margin,seed;
-    float scaleX,scaleY,pad[2];
+    float scaleX,scaleY,panX,panY;
+    Vec tint,tone,shift,mouse,widget;
+    Vec top,base,horizon,peaks,nearGrid,farGrid,climate,media;
 };
 HRESULT compile(const char* entry, const char* profile, ID3DBlob** code) {
     ComPtr<ID3DBlob> errors;
@@ -43,6 +53,11 @@ struct Scene::Gpu {
     ComPtr<ID3D11Buffer> params;
     ComPtr<ID3D11SamplerState> sampler;
     ComPtr<ID3D11BlendState> blend;
+    std::unique_ptr<Feed> feed;
+    std::unique_ptr<Widgets> widgets;
+    ComPtr<ID3D11Texture2D> video;
+    ComPtr<ID3D11ShaderResourceView> composite,mask,caption,badge;
+    ComPtr<ID3D11RenderTargetView> pass;
     UINT w{}, h{};
     bool warp{};
     HRESULT texture(const BYTE* data, UINT width, UINT height, bool mask, ID3D11ShaderResourceView** view) {
@@ -65,7 +80,7 @@ bool isScene(const std::wstring& file) {
     return dot != std::wstring::npos && !_wcsicmp(file.c_str()+dot,L".lunar");
 }
 
-HRESULT Scene::open(HWND window, const std::wstring& file) try {
+HRESULT Scene::open(HWND window, const std::wstring& file,UINT size) try {
     std::ifstream stream(std::filesystem::path(file),std::ios::binary|std::ios::ate);
     const std::streamoff len = stream.tellg();
     if (len < 32 || len > 36*1024*1024) return E_INVALIDARG;
@@ -75,8 +90,8 @@ HRESULT Scene::open(HWND window, const std::wstring& file) try {
     int w{}, h{};
     Bytes pixels;
     if (!readBackground(r,w,h,pixels)) return E_INVALIDARG;
-    RECT rect{};
-    if (!GetClientRect(window,&rect)) return E_FAIL;
+    RECT rect{0,0,LONG(size),LONG(size*9/16)};
+    if (window && !GetClientRect(window,&rect)) return E_FAIL;
     TRY(init(window,w,h,pixels,rect.right,rect.bottom));
     return update(r.rest);
 } catch (...) { return E_FAIL; }
@@ -159,44 +174,161 @@ HRESULT Scene::update(Bytes config) {
     data_ = std::move(next);
     return S_OK;
 }
+HRESULT Scene::openSource(HWND window,const std::wstring& path,UINT size) try {
+    if (isScene(path)) return open(window,path,size);
+    auto input=std::make_unique<Feed>();
+    TRY(input->open(path.c_str()));
+    RECT rect{0,0,LONG(size),LONG(size*9/16)};
+    if (window && !GetClientRect(window,&rect)) return E_FAIL;
+    unsigned char placeholder[16*9*4]{};
+    TRY(init(window,16,9,placeholder,rect.right,rect.bottom));
+    auto& g=*gpu_;
+    data_.seconds=30; data_.fps=input->fps; data_.parallax=0;
+    D3D11_TEXTURE2D_DESC d{};
+    d.Width=input->width; d.Height=input->height;
+    d.MipLevels=d.ArraySize=d.SampleDesc.Count=1;
+    d.Format=format; d.Usage=D3D11_USAGE_DYNAMIC;
+    d.BindFlags=D3D11_BIND_SHADER_RESOURCE; d.CPUAccessFlags=D3D11_CPU_ACCESS_WRITE;
+    TRY(g.device->CreateTexture2D(&d,nullptr,&g.video));
+    TRY(g.device->CreateShaderResourceView(g.video.Get(),nullptr,g.photo.ReleaseAndGetAddressOf()));
+    g.ctx->PSSetShaderResources(0,1,g.photo.GetAddressOf());
+    g.feed=std::move(input);
+    return S_OK;
+} catch (...) {return E_FAIL;}
+
+HRESULT Scene::configure(const Look& v) try {
+    auto& g=*gpu_;
+    bool labels=v[Look::Clock] || v[Look::Date] || !v.text.empty();
+    bool pass=labels || v[Look::Meter] || v[Look::Cursor] || !v.badge.empty() ||
+        v[Look::Filter] || v[Look::Brightness] || v[Look::Contrast]!=100 ||
+        v[Look::Saturation]!=100 || v[Look::Warmth] || v[Look::Hue] || v[Look::Blur];
+    if (pass && !g.pass) {
+        D3D11_TEXTURE2D_DESC d{};
+        d.Width=g.w; d.Height=g.h;
+        d.MipLevels=d.ArraySize=d.SampleDesc.Count=1;
+        d.Format=format;
+        d.BindFlags=D3D11_BIND_RENDER_TARGET|D3D11_BIND_SHADER_RESOURCE;
+        ComPtr<ID3D11Texture2D> target;
+        TRY(g.device->CreateTexture2D(&d,nullptr,&target));
+        TRY(g.device->CreateShaderResourceView(target.Get(),nullptr,g.composite.ReleaseAndGetAddressOf()));
+        TRY(g.device->CreateRenderTargetView(target.Get(),nullptr,&g.pass));
+    }
+    if (!pass) {g.pass.Reset(); g.composite.Reset();}
+    if (v.mask.empty()) g.mask.Reset();
+    else if (v.mask!=look_.mask) TRY(g.texture(v.mask.data(),512,288,true,g.mask.ReleaseAndGetAddressOf()));
+    if (v.badge.empty()) g.badge.Reset();
+    else if (v.badge!=look_.badge || v.width!=look_.width)
+        TRY(g.texture(v.badge.data(),v.width,v.height,false,g.badge.ReleaseAndGetAddressOf()));
+    if ((labels || v[Look::Meter]) && !g.widgets) g.widgets=std::make_unique<Widgets>();
+    if (!labels && !v[Look::Meter]) g.widgets.reset();
+    if (!labels) g.caption.Reset();
+    if (labels && (!g.caption || v.text!=look_.text || v[Look::Clock]!=look_[Look::Clock] ||
+        v[Look::Date]!=look_[Look::Date] || v[Look::TextColor]!=look_[Look::TextColor])) {
+        if (!g.widgets->refresh(v,true)) return E_FAIL;
+        TRY(g.texture(g.widgets->data(),768,256,false,g.caption.ReleaseAndGetAddressOf()));
+    }
+    look_=v;
+    changed_=true;
+    return S_OK;
+} catch (...) {return E_FAIL;}
 bool Scene::timeVarying() const {
-    return std::any_of(data_.layers.begin(),data_.layers.end(),
-        [](const Layer& l){return l.enabled && (l.opacity || !l.keys.empty());});
+    if ((gpu_->feed && gpu_->feed->moving()) || data_.neon || look_[Look::Meter] ||
+        look_[Look::Rain] || look_[Look::Snow] || look_[Look::Fog]) return true;
+    for (size_t i=0;i<data_.layers.size();++i) {
+        auto& l=data_.layers[i]; auto& o=look_.layers[i];
+        if (((l.exposed&1) && o.visible!=-1 ? o.visible : l.enabled) &&
+            (!(l.exposed&2) || o.strength) && (l.opacity || !l.keys.empty())) return true;
+    }
+    return false;
 }
 std::wstring Scene::info() const {
-    return L"Сцена Lunarion · "+std::to_wstring(data_.seconds)+L" с · "+std::to_wstring(fps())+
-           L" кадр/с · "+(gpu_->warp ? L"WARP" : L"GPU");
+    std::wstring kind=gpu_->feed ? L"Медиа с эффектами" : L"Сцена Lunarion";
+    return kind+L" · "+std::to_wstring(fps())+L" кадр/с · "+(gpu_->warp ? L"WARP" : L"GPU");
 }
 HRESULT Scene::draw(double seconds, float x, float y, BYTE* pixels, UINT stride) {
     auto& g = *gpu_;
     if (!data_.seconds) return E_UNEXPECTED;
+    const auto& v=look_;
+    if (seconds<previous_) scaled_=seconds;
+    else scaled_+=(seconds-previous_)*v[Look::Rate]*.01;
+    previous_=seconds;
+    if (g.feed) {
+        bool fresh=false;
+        TRY(g.feed->advance(g.ctx.Get(),g.video.Get(),scaled_,fresh));
+        if (!fresh && !changed_ && g.swap && g.feed->moving() && !v[Look::Cursor] &&
+            !v[Look::Meter] && !v[Look::Rain] && !v[Look::Snow] && !v[Look::Fog] &&
+            !v[Look::Clock] && !v[Look::Date]) return S_FALSE;
+    }
+    changed_=false;
     Params p{};
     p.seconds = float(data_.seconds);
-    p.phase = float(std::fmod(seconds,p.seconds)/p.seconds);
-    p.margin = data_.parallax * .00045f;
+    p.phase = float(std::fmod(scaled_,p.seconds)/p.seconds);
+    p.margin = ((data_.global&1)&&v[Look::Depth]>=0 ? v[Look::Depth] : data_.parallax) * .00045f;
     p.x = std::clamp(x,-1.f,1.f)*p.margin;
     p.y = std::clamp(y,-1.f,1.f)*p.margin;
-    p.scaleX = std::min(1.f,float(g.w)*9/(float(g.h)*16));
-    p.scaleY = std::min(1.f,float(g.h)*16/(float(g.w)*9));
+    float zoom=100.f/v[Look::Zoom];
+    p.scaleX = zoom*std::min(1.f,float(g.w)*9/(float(g.h)*16));
+    p.scaleY = zoom*std::min(1.f,float(g.h)*16/(float(g.w)*9));
+    p.panX=(1-p.scaleX)*v[Look::PanX]*.005f;
+    p.panY=(1-p.scaleY)*v[Look::PanY]*.005f;
+    p.tone={v[Look::Brightness]*.01f,v[Look::Contrast]*.01f,v[Look::Saturation]*.01f,v[Look::Blur]*.01f};
+    float angle=v[Look::Hue]*.01745329f;
+    p.shift={v[Look::Warmth]*.01f,std::sin(angle),std::cos(angle),float(v[Look::Filter])};
+    p.mouse={.5f+x*.5f,.5f+y*.5f,float(v[Look::Cursor]),v[Look::Meter] ? g.widgets->level() : -1.f};
+    if (g.caption && (v[Look::Clock] || v[Look::Date]) && g.widgets->refresh(v,false))
+        TRY(g.texture(g.widgets->data(),768,256,false,g.caption.ReleaseAndGetAddressOf()));
+    constexpr float positions[]={.225f,.42f,.64f,.83f};
+    p.widget={g.caption ? v[Look::Size]*.0044f : 0.f,positions[v[Look::Position]],
+        g.badge ? float(v.height)/v.width : 0.f,g.mask ? 1.f : 0.f};
+    p.top=rgb(v[Look::SunTop]); p.base=rgb(v[Look::SunBottom]); p.horizon=rgb(v[Look::Horizon]);
+    p.peaks=rgb(v[Look::Peaks]); p.nearGrid=rgb(v[Look::GridNear]); p.farGrid=rgb(v[Look::GridFar]);
+    p.climate={v[Look::Mountain]*.01f,v[Look::Glow]*.01f,float(v[Look::Stars]),float(v[Look::Bands])};
+    float aspect=g.feed ? float(g.feed->width)/g.feed->height : 16.f/9;
+    p.media={std::min(1.f,(16.f/9)/aspect),std::min(1.f,aspect*9/16),float(data_.neon),.21f*std::min(1.f,p.widget.z)};
     auto draw = [&] {
         g.ctx->UpdateSubresource(g.params.Get(),0,nullptr,&p,0,0);
         g.ctx->Draw(3,0);
     };
-    g.ctx->OMSetRenderTargets(1,g.target.GetAddressOf(),nullptr);
+    g.ctx->OMSetRenderTargets(1,g.pass ? g.pass.GetAddressOf() : g.target.GetAddressOf(),nullptr);
+    g.ctx->PSSetShaderResources(3,1,g.mask.GetAddressOf());
     g.ctx->OMSetBlendState(nullptr,nullptr,~0u);
     draw();
     g.ctx->OMSetBlendState(g.blend.Get(),nullptr,~0u);
     for (size_t i=0; i<data_.layers.size(); ++i) {
         const auto& l = data_.layers[i];
-        if (!l.enabled || (p.alpha = l.intensity(p.phase)) <= 0) continue;
+        const auto& o=look_.layers[i];
+        int flags=l.exposed;
+        if (!((flags&1)&&o.visible!=-1 ? o.visible : l.enabled)) continue;
+        p.alpha=std::min(1.f,l.intensity(p.phase)*((flags&2) ? o.strength*.01f : 1.f));
+        if (p.alpha<=0) continue;
         p.seed = float(i)*1.3721f;
         p.effect = float(l.effect);
-        p.speed = .01f*l.speed;
-        p.density = .01f*l.density;
-        p.sine = std::sin(.01745329f*l.angle);
-        p.cosine = std::cos(.01745329f*l.angle);
+        p.speed = .01f*((flags&4)&&o.speed>0 ? o.speed : l.speed);
+        p.density = .01f*((flags&8)&&o.density>0 ? o.density : l.density);
+        auto angle=(flags&16)&&o.angle<=90 ? o.angle : l.angle;
+        p.sine = std::sin(.01745329f*angle);
+        p.cosine = std::cos(.01745329f*angle);
+        p.tint=rgb((flags&32) ? o.color : -1);
         g.ctx->PSSetShaderResources(1,1,g.masks[i].GetAddressOf());
         draw();
+    }
+    for (int i=0;i<3;++i) {
+        int strength=v.value[Look::Rain+i];
+        if (!strength) continue;
+        p.alpha=strength*.01f; p.seed=100.f+i; p.effect=float(i+1);
+        p.speed=1; p.density=.72f; p.sine=0; p.cosine=1; p.tint={};
+        draw();
+    }
+    if (g.pass) {
+        g.ctx->OMSetRenderTargets(1,g.target.GetAddressOf(),nullptr);
+        g.ctx->OMSetBlendState(nullptr,nullptr,~0u);
+        g.ctx->PSSetShaderResources(2,1,g.composite.GetAddressOf());
+        g.ctx->PSSetShaderResources(4,1,g.caption.GetAddressOf());
+        g.ctx->PSSetShaderResources(5,1,g.badge.GetAddressOf());
+        p.effect=9;
+        draw();
+        ID3D11ShaderResourceView* empty[4]{};
+        g.ctx->PSSetShaderResources(2,4,empty);
     }
     if (g.swap) return g.swap->Present(0,0);
     if (!pixels || stride < g.w*4) return E_INVALIDARG;

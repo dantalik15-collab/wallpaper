@@ -13,6 +13,8 @@ namespace Lunarion
         public const int W = 512, H = 288;
         public static readonly string[] Names = { "Фон", "Дождь", "Снег", "Туман", "Звёзды", "Светлячки", "Вода" };
         public int Kind, Opacity = 80, Speed = 100, Density = 55, Angle;
+        public int Exposed = 63;
+        public string Label = "";
         public bool Visible = true;
         public SortedDictionary<int,int> Keys = new SortedDictionary<int,int>();
         public byte[] Mask = new byte[W*H];
@@ -61,11 +63,13 @@ namespace Lunarion
         }
     }
 
-    // LUNAR001 is a self-contained little-endian file. Never dereference paths from a project.
+    // LUNAR002 is a self-contained little-endian file. Never dereference paths from a project.
     sealed class Project
     {
         public const int Limit = 8;
         public int Width, Height, Fps = 30, Duration = 30, Parallax = 18;
+        public bool Neon;
+        public int Global = 65535;
         public byte[] Photo;
         public List<SceneLayer> Layers = new List<SceneLayer>();
         public Project Copy()
@@ -110,7 +114,8 @@ namespace Lunarion
                     if (bytes.Length != length) throw new EndOfStreamException();
                     return bytes;
                 }
-                if (r.BaseStream.Length > 36*1024*1024 || Encoding.ASCII.GetString(ReadBlock(8)) != "LUNAR001")
+                string magic=Encoding.ASCII.GetString(ReadBlock(8));
+                if (r.BaseStream.Length > 36*1024*1024 || (magic!="LUNAR001" && magic!="LUNAR002"))
                     throw new InvalidDataException("Неизвестная версия проекта.");
                 int w = ReadInt(16,3840), h = ReadInt(9,2160);
                 if (w*9 != h*16) throw new InvalidDataException();
@@ -131,6 +136,17 @@ namespace Lunarion
                     p.Layers.Add(l);
                 }
                 foreach (var l in p.Layers) l.Mask = ReadBlock(SceneLayer.W*SceneLayer.H);
+                if (magic=="LUNAR002")
+                {
+                    if (r.ReadInt32()!=0x3250554c) throw new InvalidDataException();
+                    p.Neon=ReadInt(0,1)==1;
+                    p.Global=ReadInt(0,65535);
+                    foreach (var l in p.Layers)
+                    {
+                        l.Exposed=ReadInt(0,63);
+                        l.Label=Encoding.Unicode.GetString(ReadBlock(ReadInt(0,48)*2));
+                    }
+                }
                 if (r.BaseStream.Position != r.BaseStream.Length) throw new InvalidDataException();
                 return p;
             }
@@ -148,6 +164,13 @@ namespace Lunarion
                     foreach (var k in l.Keys) { b.Write(k.Key); b.Write(k.Value); }
                 }
                 foreach (var l in Layers) b.Write(l.Mask);
+                b.Write(0x3250554c); b.Write(Neon ? 1 : 0); b.Write(Global);
+                foreach (var l in Layers)
+                {
+                    b.Write(l.Exposed);
+                    b.Write(l.Label.Length);
+                    b.Write(Encoding.Unicode.GetBytes(l.Label));
+                }
                 return stream.ToArray();
             }
         }
@@ -158,7 +181,7 @@ namespace Lunarion
             {
                 using (var b = new BinaryWriter(new FileStream(tmp,FileMode.CreateNew,FileAccess.Write)))
                 {
-                    b.Write(Encoding.ASCII.GetBytes("LUNAR001"));
+                    b.Write(Encoding.ASCII.GetBytes("LUNAR002"));
                     b.Write(Width); b.Write(Height); b.Write(Photo); b.Write(Config());
                 }
                 if (File.Exists(path)) File.Replace(tmp,path,null);

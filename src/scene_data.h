@@ -32,6 +32,7 @@ struct Reader {
 
 struct Layer {
     int effect{}, enabled{}, opacity{}, speed{}, density{}, angle{};
+    int exposed=63;
     struct Key { int time, value; };
     std::vector<Key> keys;
     // Normalized key times keep edits in place when the cycle length changes.
@@ -48,6 +49,8 @@ struct Layer {
 };
 struct SceneData {
     int fps{}, seconds{}, parallax{};
+    bool neon=false;
+    int global=0xffff;
     std::vector<Layer> layers;
     // Masks follow the metadata in the same bottom-to-top order as the layers.
     bool parse(Bytes bytes, Bytes& masks) {
@@ -75,12 +78,22 @@ struct SceneData {
             }
         }
         masks = r.take(512u*288u*count);
+        neon=false; global=0xffff;
+        if (!r.rest.empty()) {
+            if (r.number()!=0x3250554c) return false;
+            neon=r.range(0,1)!=0;
+            global=r.range(0,65535);
+            for (auto& l:layers) {
+                l.exposed=r.range(0,63);
+                r.take(r.range(0,48)*2u); // Display label used by the library.
+            }
+        }
         return r.valid && r.rest.empty();
     }
 };
 inline bool readBackground(Reader& r, int& w, int& h, Bytes& pixels) {
     auto id = r.take(8);
-    if (!r.valid || std::memcmp(id.data(),"LUNAR001",8)) return false;
+    if (!r.valid || (std::memcmp(id.data(),"LUNAR001",8) && std::memcmp(id.data(),"LUNAR002",8))) return false;
     w = r.range(16,3840);
     h = r.range(9,2160);
     if (!r.valid || w*9 != h*16) return false;

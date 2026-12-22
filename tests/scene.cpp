@@ -1,4 +1,4 @@
-#include "scene_data.h"
+#include "look.h"
 #include <cstdio>
 #include <cstdlib>
 #ifdef _WIN32
@@ -39,6 +39,16 @@ int main(int argc, char**) {
 #else
 int main() {
 #endif
+    Buffer wire;
+    put(wire,0x31564e4c);
+    Look defaults,parsed;
+    for(int value:defaults.value) put(wire,value);
+    for(int i=0;i<8;++i) for(int v:{-1,100,-1,-1,180,-1}) put(wire,v);
+    for(int i=0;i<4;++i) put(wire,0);
+    CHECK(parsed.parse(wire) && parsed==defaults);
+    CHECK(!parsed.parse(Bytes(wire).first(200)));
+    wire.back()=127;
+    CHECK(!parsed.parse(wire));
     SceneData data;
     Bytes masks;
     auto b = config(1,255);
@@ -74,6 +84,36 @@ int main() {
         CHECK(SUCCEEDED(scene.update(config(effect,0))));
         CHECK(SUCCEEDED(scene.draw(1,0,0,c.data(),w*4)) && c==base);
     }
+    auto neon=config(1,0);
+    for(int v:{0x3250554c,1,65535,63,0}) put(neon,v);
+    CHECK(SUCCEEDED(scene.update(neon)));
+    CHECK(SUCCEEDED(scene.draw(0,0,0,base.data(),w*4)));
+    Look look;
+    look.value[Look::Horizon]=0xff8a19;
+    look.value[Look::GridNear]=0xffb929;
+    CHECK(SUCCEEDED(scene.configure(look)));
+    CHECK(SUCCEEDED(scene.draw(0,0,0,a.data(),w*4)) && a!=base);
+    CHECK(SUCCEEDED(scene.configure({})));
+    CHECK(SUCCEEDED(scene.draw(0,0,0,c.data(),w*4)) && c==base);
+    std::puts("Sunset palette and original restored");
+    for(auto path:{L"Lunarion-Test.mp4",L"motion.gif"}) {
+        Scene movie;
+        CHECK(SUCCEEDED(movie.openSource(nullptr,path,w)));
+        CHECK(SUCCEEDED(movie.draw(0,0,0,base.data(),w*4)));
+        CHECK(SUCCEEDED(movie.draw(.22,0,0,c.data(),w*4)) && c!=base);
+        Look style;
+        style.value[Look::Brightness]=80;
+        CHECK(SUCCEEDED(movie.configure(style)));
+        CHECK(SUCCEEDED(movie.draw(.22,0,0,a.data(),w*4)) && a!=c);
+        style.mask.assign(512*288,0);
+        CHECK(SUCCEEDED(movie.configure(style)));
+        CHECK(SUCCEEDED(movie.draw(.22,0,0,a.data(),w*4)) && a==c);
+        style.value[Look::Clock]=1;
+        style.text=u"Lunarion";
+        CHECK(SUCCEEDED(movie.configure(style)));
+        CHECK(SUCCEEDED(movie.draw(.22,0,0,a.data(),w*4)) && a!=c);
+    }
+    std::puts("Animated GIF and H.264 variant, masked correction and clock OK");
     Buffer file{'L','U','N','A','R','0','0','1'};
     put(file,w); put(file,h);
     file.insert(file.end(),photo.begin(),photo.end());

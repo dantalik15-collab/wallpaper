@@ -5,6 +5,7 @@
 #include <wrl/client.h>
 #include <algorithm>
 #include <cwchar>
+#include <cstring>
 
 namespace lunarion {
 namespace {
@@ -84,6 +85,17 @@ HRESULT Picture::open(const std::wstring& path) {
         }
     }
     image_ = std::move(bitmap);
+    return S_OK;
+}
+
+HRESULT Picture::copy(BYTE* dst, UINT pitch) {
+    Gdiplus::BitmapData data{};
+    Gdiplus::Rect rect(0,0,static_cast<INT>(width_),static_cast<INT>(height_));
+    if (!image_ || pitch<width_*4 || image_->LockBits(&rect,Gdiplus::ImageLockModeRead,PixelFormat32bppPARGB,&data)!=Gdiplus::Ok)
+        return E_FAIL;
+    for (UINT y=0; y<height_; ++y)
+        std::memcpy(dst+y*pitch,static_cast<BYTE*>(data.Scan0)+ptrdiff_t(y)*data.Stride,width_*4);
+    image_->UnlockBits(&data);
     return S_OK;
 }
 

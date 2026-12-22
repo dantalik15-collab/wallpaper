@@ -17,3 +17,16 @@ __declspec(dllexport) HRESULT WINAPI RenderPreview(Scene* view,double seconds,fl
 }
 __declspec(dllexport) void WINAPI ClosePreview(Scene* view) { delete view; }
 }
+
+extern "C" __declspec(dllexport) HRESULT WINAPI OpenSource(Scene** out,const wchar_t* file,UINT width,UINT* fps) try {
+    if (!out || !file || !fps || width<16 || width>1920 || width%16) return E_INVALIDARG;
+    auto scene=std::make_unique<Scene>();
+    auto hr=scene->openSource(nullptr,file,width);
+    if(SUCCEEDED(hr)){*fps=scene->fps(); *out=scene.release();}
+    return hr;
+} catch (...) {return E_FAIL;}
+extern "C" __declspec(dllexport) HRESULT WINAPI SetLook(Scene* view,BYTE* data,int size) try {
+    lunarion::Look look;
+    if(!view || !data || size<=0 || !look.parse({data,size_t(size)})) return E_INVALIDARG;
+    return view->configure(look);
+} catch (...) {return E_FAIL;}

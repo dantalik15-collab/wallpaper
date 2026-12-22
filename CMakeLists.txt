@@ -15,7 +15,7 @@ if(WIN32)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/scene.hlsl)
     file(READ src/scene.hlsl SCENE_SOURCE)
     configure_file(src/scene_shader.h.in scene_shader.h @ONLY)
-    add_library(lunarion_player STATIC src/scene.cpp src/player.cpp src/diagnostics.cpp src/settings.cpp src/picture.cpp)
+    add_library(lunarion_player STATIC src/widgets.cpp src/feed.cpp src/look.cpp src/scene.cpp src/player.cpp src/diagnostics.cpp src/settings.cpp src/picture.cpp)
     target_include_directories(lunarion_player PUBLIC src PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     target_compile_definitions(lunarion_player PUBLIC
         UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
