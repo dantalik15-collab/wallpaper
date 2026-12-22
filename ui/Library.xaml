@@ -193,14 +193,34 @@
     <StackPanel Margin="28,20" MaxWidth="1050">
      <TextBlock Text="Настройки" FontSize="27" FontWeight="SemiBold"/>
      <TextBlock Text="Производительность" FontSize="19" Margin="0,24,0,12" FontWeight="SemiBold"/>
+     <UniformGrid Columns="4" Margin="0,0,0,8" x:Name="Profiles">
+      <Button Tag="Eco" Click="Profile" Style="{StaticResource Field}" Margin="0,0,6,0" Content="Эко"/>
+      <Button Tag="Balance" Click="Profile" Style="{StaticResource Field}" Margin="3,0" Content="Баланс"/>
+      <Button Tag="Quality" Click="Profile" Style="{StaticResource Field}" Margin="6,0,3,0" Content="Качество"/>
+      <Button Tag="Custom" Click="Profile" Style="{StaticResource Field}" Margin="6,0,0,0" Content="Свой"/>
+     </UniformGrid>
+     <TextBlock Style="{StaticResource Small}" x:Name="ProfileHint" Margin="0,0,0,16"/>
      <Border Background="{StaticResource Panel}" CornerRadius="14" Padding="20" BorderThickness="1" BorderBrush="{StaticResource Line}">
       <StackPanel>
        <DockPanel>
-        <CheckBox x:Name="Unload" DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="16,0,0,0" Click="ChangeUnload" AutomationProperties.Name="Выгружать плеер"/>
+        <CheckBox x:Name="Unload" DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="16,0,0,0" Click="CustomChanged" AutomationProperties.Name="Выгружать плеер"/>
         <StackPanel>
-         <TextBlock Text="Выгружать плеер через 10 секунд" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+         <TextBlock Text="Выгружать плеер при автопаузе окна" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
          <TextBlock Style="{StaticResource Small}" Margin="0,6,0,0" Text="В полноэкранной игре обои сразу встанут на паузу. Выгрузка дополнительно освободит память. При возврате возможна короткая задержка."/>
         </StackPanel>
+       </DockPanel>
+       <DockPanel Margin="0,12,0,0">
+        <Button DockPanel.Dock="Right" x:Name="Delay" Click="DelayClick" Style="{StaticResource Field}" MinWidth="100"/>
+        <TextBlock Text="Задержка выгрузки" VerticalAlignment="Center"/>
+       </DockPanel>
+       <Border Style="{StaticResource Rule}"/>
+       <DockPanel>
+        <CheckBox x:Name="MaxPause" DockPanel.Dock="Right" Style="{StaticResource Switch}" Click="CustomChanged" AutomationProperties.Name="Пауза в развёрнутом окне"/>
+        <TextBlock Text="Пауза при развёрнутом окне" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"/>
+       </DockPanel>
+       <DockPanel Margin="0,18,0,0">
+        <CheckBox x:Name="Battery" DockPanel.Dock="Right" Style="{StaticResource Switch}" Click="CustomChanged" AutomationProperties.Name="Пауза при питании от батареи"/>
+        <TextBlock Text="Пауза при питании от батареи" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"/>
        </DockPanel>
        <Border Style="{StaticResource Rule}"/>
        <DockPanel>
@@ -220,6 +240,44 @@
        </DockPanel>
       </StackPanel>
      </Border>
+     <TextBlock Text="Правила для приложений" FontSize="19" FontWeight="SemiBold" Margin="0,24,0,12"/>
+     <Border Background="{StaticResource Panel}" CornerRadius="14" Padding="20" BorderThickness="1" BorderBrush="{StaticResource Line}">
+      <StackPanel>
+       <DockPanel>
+        <Button DockPanel.Dock="Right" Click="AddRule" Margin="16,0,0,0" Style="{StaticResource Field}" Content="+   Добавить"/>
+        <TextBlock Style="{StaticResource Small}" VerticalAlignment="Center" Text="Выберите EXE игры или программы. Правило действует, пока её окно активно на основном мониторе. Ручная пауза и питание от батареи имеют приоритет."/>
+       </DockPanel>
+       <StackPanel x:Name="RuleList"/>
+      </StackPanel>
+     </Border>
+     <TextBlock Text="Нагрузка за минуту" FontSize="19" FontWeight="SemiBold" Margin="0,24,0,12"/>
+     <Border Background="{StaticResource Panel}" CornerRadius="14" Padding="20" BorderThickness="1" BorderBrush="{StaticResource Line}">
+      <StackPanel>
+       <DockPanel>
+        <Button DockPanel.Dock="Right" x:Name="RunMeter" Click="MeasureMinute" Style="{StaticResource Primary}" Content="Запустить" Margin="12,0,0,0"/>
+        <TextBlock Style="{StaticResource Small}" VerticalAlignment="Center" x:Name="MeterStatus" Text="Раз в секунду измеряем ЦП и память каждого процесса. По завершении можно скопировать отчёт."/>
+       </DockPanel>
+       <StackPanel x:Name="Charts" Visibility="Collapsed">
+        <WrapPanel Margin="0,18,0,4">
+         <TextBlock Foreground="#B395FF" Text="●  Ядро" Margin="0,0,24,0"/>
+         <TextBlock Foreground="#66DFBC" Text="●  Библиотека"/>
+        </WrapPanel>
+        <TextBlock Text="ЦП, %   ·   последние 60 секунд" Margin="0,12,0,5"/>
+        <Grid Background="#0F0F17" Height="85" x:Name="CpuPlot" SizeChanged="ChartResize" ClipToBounds="True">
+         <Polyline x:Name="CpuCore" Stroke="#B395FF" StrokeThickness="2"/>
+         <Polyline x:Name="CpuUi" Stroke="#66DFBC" StrokeThickness="2"/>
+        </Grid>
+        <TextBlock x:Name="CpuText" Margin="0,6,0,0" Style="{StaticResource Small}"/>
+        <TextBlock x:Name="MemoryTitle" Margin="0,18,0,5"/>
+        <Grid Background="#0F0F17" Height="85" x:Name="MemPlot" ClipToBounds="True">
+         <Polyline x:Name="MemCore" Stroke="#B395FF" StrokeThickness="2"/>
+         <Polyline x:Name="MemUi" Stroke="#66DFBC" StrokeThickness="2"/>
+        </Grid>
+        <TextBlock x:Name="MemText" Margin="0,6,0,12" Style="{StaticResource Small}"/>
+        <Button x:Name="CopyReport" Style="{StaticResource Field}" Click="CopyMeter" Content="Скопировать отчёт"/>
+       </StackPanel>
+      </StackPanel>
+     </Border>
      <TextBlock Text="Запуск" FontSize="19" Margin="0,24,0,12" FontWeight="SemiBold"/>
      <Border Background="{StaticResource Panel}" CornerRadius="14" Padding="20" BorderThickness="1" BorderBrush="{StaticResource Line}">
       <DockPanel>
@@ -230,7 +288,7 @@
        </StackPanel>
       </DockPanel>
      </Border>
-     <TextBlock Text="Lunarion   ·   0.2.0   ·   Windows x64" Style="{StaticResource Small}" Margin="0,25,0,0"/>
+     <TextBlock Text="Lunarion   ·   0.3.0   ·   Windows x64" Style="{StaticResource Small}" Margin="0,25,0,0"/>
     </StackPanel>
    </ScrollViewer>
    <Border Grid.Column="1" x:Name="Notice" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="20,0,20,80"

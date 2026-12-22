@@ -60,7 +60,7 @@ namespace Lunarion
                 OpenSection("All");
                 if (catalog.Recovered) Notify("Повреждённый список сохранён с расширением .bak");
             };
-            Closed += (s,e) => { closed = true; statusTimer.Stop(); toastTimer.Stop(); StopMovie(); };
+            Closed += (s,e) => { closed = true; EndMeter(); statusTimer.Stop(); toastTimer.Stop(); StopMovie(); };
             Scroller.SizeChanged += (s,e) => LayoutCards();
 
         }
@@ -170,7 +170,7 @@ namespace Lunarion
                 b.BorderBrush = current ? new SolidColorBrush(Color.FromRgb(94,69,136)) : Brushes.Transparent;
                 if (current) TitleText.Text = (string)b.ToolTip;
             }
-            if (settings) { Sync(); return; }
+            if (settings) { ReadControls(); Sync(); return; }
             Search.Clear();
             ApplyFilterStyle();
             Scroller.ScrollToTop();
@@ -360,7 +360,8 @@ namespace Lunarion
             PauseIcon.Data = (Geometry)FindResource(paused ? "Play" : "Pause");
             PauseButton.ToolTip = paused ? "Продолжить" : "Пауза";
             Startup.IsEnabled = Unload.IsEnabled = connected;
-            Unload.IsChecked = status.HasFlag(Status.Unload);
+            if (connected && !writingPrefs && section == "Settings" && Unload.IsChecked != status.HasFlag(Status.Unload))
+                ReadControls();
             MeasureButton.IsEnabled = ready && !status.HasFlag(Status.Measuring);
             MeasureButton.Content = status.HasFlag(Status.Measuring) ? "Замер…" : "Замерить";
             if (section == "Settings")
@@ -418,7 +419,6 @@ namespace Lunarion
         }
         async void PauseDesktop(object sender, RoutedEventArgs e) => await SendAction(ActionId.Pause);
         async void StopDesktop(object sender, RoutedEventArgs e) => await SendAction(ActionId.Stop);
-        async void ChangeUnload(object sender, RoutedEventArgs e) => await SendAction(ActionId.Unload);
         async void ChangeStartup(object sender, RoutedEventArgs e) => await SendAction(ActionId.Startup);
         async void MeasureClick(object sender, RoutedEventArgs e)
         {

@@ -81,7 +81,13 @@ namespace Lunarion
                 Check(!Pane.IsVisible, "Close properties");
                 OpenSection("Settings");
                 Check(Options.IsVisible && !Body.IsVisible, "Settings page");
-                await Shot("settings", 1280, 720);
+                await Shot("settings", 1280, 940);
+                Profile(Profiles.Children[0],null);
+                Check(MaxPause.IsChecked == true && Battery.IsChecked == true && seconds == 3, "Eco profile");
+                Profile(Profiles.Children[2],null);
+                Check(Unload.IsChecked == false && !Delay.IsEnabled, "Quality profile");
+                Profile(Profiles.Children[1],null);
+                Check(Unload.IsChecked == true && seconds == 10 && Delay.IsEnabled, "Balance profile");
                 string test = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Lunarion-Test.mp4");
                 ImportPaths(new[] { test, test, "bad.txt" });
                 Check(cards.Count == 10 && selected.FullPath == test, "Import with duplicate");
@@ -95,6 +101,7 @@ namespace Lunarion
                 Link(group,catalog.Items[2]);
                 OpenSection("Playlists");
                 Check(cards.Count == 2 && RunList.IsVisible, "Playlist membership");
+                await Shot("playlist", 1280, 760);
                 MoveEntry(cards[0].Item,1);
                 selected.Alias = "Тестовое имя";
                 Save();
@@ -114,6 +121,17 @@ namespace Lunarion
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(actions.IsVisible, "Context menu");
                 actions.IsOpen = false;
+                var gif = Path.Combine(directory, "motion.gif");
+                ImportPaths(new[] { gif });
+                StartMovie();
+                await Task.Delay(420);
+                Check(GifFrame.Source != null && playing, "Animated GIF preview");
+                StopMovie();
+                Check(GifFrame.Source == null, "GIF preview released");
+                ImportPaths(new[] { Path.Combine(directory, "compact.png") });
+                var photo = selected;
+                for (int i = 0; !photo.Loaded && i < 100; ++i) await Task.Delay(50);
+                Check(photo.IsStill && photo.Cover != null && photo.Resolution == "1024 × 640", "Image thumbnail");
                 if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
                 {
                     var sender = new WindowInteropHelper(this).Handle;
@@ -125,6 +143,16 @@ namespace Lunarion
                     Check((state ^ Core.State()) == Status.Unload, "Core setting changed");
                     Check(Core.Command(sender, ActionId.Unload), "Restore core setting");
                     Check(!Core.Command(sender, ActionId.Apply, "invalid"), "Reject invalid source");
+                    Check(Core.Command(sender, ActionId.Reload), "Reload rules");
+                    OpenSection("Settings");
+                    MeasureMinute(this,null);
+                    Check(meterTimer.IsEnabled, "Minute sampling started");
+                    for (int i = 0; i < 75 && meterTimer.IsEnabled; ++i) await Task.Delay(1000);
+                    Check(!meterTimer.IsEnabled && clock.Elapsed.TotalSeconds >= 60 && engine.Cpu.Count > 20 &&
+                          engine.Memory.Count == library.Memory.Count && MemUi.Points.Count == library.Cpu.Count &&
+                          engine.Memory.Min() > 0 && library.Memory.Min() > 0, "60 second two-process report");
+                    Options.ScrollToEnd();
+                    await Shot("diagnostics", 1280, 900);
                 }
                 Application.Current.Shutdown(0);
             }

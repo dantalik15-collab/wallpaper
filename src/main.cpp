@@ -342,7 +342,7 @@ class App {
         const auto message = (picture_.active() ? picture_.info() : videoInfo(path_.c_str())) + L"\n" + status() + L" · " + mode +
             L"\n\n" + numbers + L"\nВыгрузок с момента выбора видео — " +
             std::to_wstring(unloads_) + unloadReport_.summary() + L"\n\nCtrl+C — скопировать отчёт";
-        MessageBoxW(owner_, message.c_str(), L"Lunarion 0.2.0 · Диагностика", MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(owner_, message.c_str(), L"Lunarion 0.3.0 · Диагностика", MB_OK | MB_ICONINFORMATION);
     }
 
     void showLibrary() {

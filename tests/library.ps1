@@ -3,10 +3,11 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Run the integration check on an isolated Windows runner.' }
 $checks = Join-Path (Split-Path $Folder) 'ui-checks'
 New-Item -ItemType Directory -Force $checks | Out-Null
+Copy-Item "tests/data/motion.gif" "$checks/motion.gif"
 $core = Start-Process "$Folder/Lunarion.Core.exe" -ArgumentList '--startup' -PassThru
 try {
     $ui = Start-Process "$Folder/Lunarion.exe" -ArgumentList "--smoke `"$checks`"" -PassThru
-    if (!$ui.WaitForExit(60000)) {
+    if (!$ui.WaitForExit(135000)) {
         $ui.Kill()
         throw 'Library test timed out'
     }
