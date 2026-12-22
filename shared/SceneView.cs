@@ -1,0 +1,93 @@
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Lunarion
+{
+    sealed class SceneView : IDisposable
+    {
+        const string Dll = "Lunarion.Media.dll";
+        [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
+        static extern int NewPreview(out IntPtr view, byte[] pixels, int bytes, int w, int h, int size);
+        [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
+        static extern int SetLayers(IntPtr view, byte[] config, int bytes);
+        [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
+        static extern int RenderPreview(IntPtr view, double seconds, float x, float y, IntPtr pixels, int pitch);
+        [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
+        static extern void ClosePreview(IntPtr view);
+
+        IntPtr handle;
+        public readonly WriteableBitmap Image;
+        public SceneView(Project project, int width)
+        {
+            Image = new WriteableBitmap(width,width*9/16,96,96,PixelFormats.Bgr32,null);
+            try
+            {
+                Marshal.ThrowExceptionForHR(NewPreview(out handle,project.Photo,project.Photo.Length,project.Width,project.Height,width));
+                Update(project);
+                Draw(0);
+            }
+            catch { Dispose(); throw; }
+        }
+        public void Update(Project p)
+        {
+            var bytes = p.Config();
+            Marshal.ThrowExceptionForHR(SetLayers(handle,bytes,bytes.Length));
+        }
+        public void Draw(double seconds, float x=0, float y=0)
+        {
+            Image.Lock();
+            try
+            {
+                Marshal.ThrowExceptionForHR(RenderPreview(handle,seconds,x,y,Image.BackBuffer,Image.BackBufferStride));
+                Image.AddDirtyRect(new Int32Rect(0,0,Image.PixelWidth,Image.PixelHeight));
+            }
+            finally { Image.Unlock(); }
+        }
+        public void Dispose()
+        {
+            if (handle != IntPtr.Zero) ClosePreview(handle);
+            handle = IntPtr.Zero;
+        }
+    }
+
+    sealed class ScenePreview : IDisposable
+    {
+        readonly Image target;
+        readonly SceneView view;
+        readonly Stopwatch clock = new Stopwatch();
+        readonly int fps;
+        long last;
+        public ScenePreview(Image image, string path, int width)
+        {
+            target = image;
+            var project = Project.Read(path);
+            fps = project.Fps;
+            view = new SceneView(project,width);
+            target.Source = view.Image;
+            clock.Start();
+            CompositionTarget.Rendering += Render;
+        }
+        void Render(object sender, EventArgs e)
+        {
+            if (!target.IsVisible || Window.GetWindow(target)?.WindowState == WindowState.Minimized) return;
+            double seconds = clock.Elapsed.TotalSeconds;
+            long frame = (long)(seconds*fps);
+            if (frame == last) return;
+            last = frame;
+            var point = System.Windows.Input.Mouse.GetPosition(target);
+            try { view.Draw(seconds,(float)(2*point.X/Math.Max(1,target.ActualWidth)-1),(float)(2*point.Y/Math.Max(1,target.ActualHeight)-1)); }
+            catch { Dispose(); }
+        }
+        public void Dispose()
+        {
+            CompositionTarget.Rendering -= Render;
+            view.Dispose();
+            target.Source = null;
+        }
+    }
+}

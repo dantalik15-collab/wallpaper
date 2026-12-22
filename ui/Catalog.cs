@@ -23,9 +23,10 @@ namespace Lunarion
             ? name : Path.GetFileNameWithoutExtension(FileName);
         public string Origin => Bundled ? "Коллекция Lunarion" : "Мои обои";
         public string Format => Path.GetExtension(FileName).TrimStart('.').ToUpperInvariant();
+        public bool IsScene => Format == "LUNAR";
         public bool IsGif => Format == "GIF";
         public bool IsStill => Format == "PNG" || Format == "JPG" || Format == "JPEG" || Format == "WEBP";
-        public string Kind => IsStill ? "Изображение" : IsGif ? "GIF" : "Видео";
+        public string Kind => IsScene ? "Сцена" : IsStill ? "Изображение" : IsGif ? "GIF" : "Видео";
         public BitmapSource Cover { get; private set; }
         public string Resolution { get; private set; } = "—";
         public string Rate { get; private set; } = "—";
@@ -47,6 +48,16 @@ namespace Lunarion
         [DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
         static extern int ReadCover(string path, out VideoInfo info, [Out] byte[] pixels, int limit);
 
+        internal static BitmapSource SampleFrame()
+        {
+            const int limit = 1024;
+            var bytes = new byte[limit*limit*4];
+            Marshal.ThrowExceptionForHR(ReadCover(Path.Combine(Catalog.Samples,"Moonlake.mp4"),out var info,bytes,limit));
+            var photo = BitmapSource.Create(info.ThumbWidth,info.ThumbHeight,96,96,PixelFormats.Bgr32,null,bytes,info.ThumbWidth*4);
+            photo.Freeze();
+            return photo;
+        }
+
         // Called from one worker at a time. Only frozen bitmaps cross to the UI.
         public Action Decode()
         {
@@ -55,6 +66,25 @@ namespace Lunarion
             try
             {
                 var length = new FileInfo(FullPath).Length;
+                if (IsScene)
+                {
+                    var project = Project.Read(FullPath);
+                    var src = project.Thumbnail();
+                    string dimensions = $"{project.Width} × {project.Height}";
+                    string rate = $"{project.Fps} кадр/с";
+                    string duration = TimeSpan.FromSeconds(project.Duration).ToString(@"mm\:ss");
+                    return () =>
+                    {
+                        Loaded = true;
+                        Cover = src;
+                        Issue = null;
+                        Resolution = dimensions;
+                        Rate = rate;
+                        Duration = duration;
+                        Size = $"{length / 1048576.0:0.0} МиБ";
+                        Changed();
+                    };
+                }
                 if (IsStill || IsGif)
                 {
                     var src = LoadStill(FullPath, limit, out int width, out int height);
@@ -95,7 +125,7 @@ namespace Lunarion
             }
             catch (Exception e)
             {
-                var issue = e is IOException || e is UnauthorizedAccessException
+                var issue = IsScene ? "Проверьте файл сцены" : e is IOException || e is UnauthorizedAccessException
                     ? "Файл недоступен" : IsStill || IsGif ? "Нет декодера изображения" : "Проверьте Lunarion.Media.dll";
                 return () => { Loaded = true; Issue = issue; Changed(); };
             }
@@ -132,8 +162,8 @@ namespace Lunarion
     [DataContract]
     sealed class Shelf
     {
-        [DataMember] public string Name;
-        [DataMember] public bool Playlist;
+        [DataMember] public string Name { get; set; }
+        [DataMember] public bool Playlist { get; set; }
         [DataMember] public int Seconds = 60;
         [DataMember] public List<string> Files = new List<string>();
         public IEnumerable<Entry> Entries(Catalog catalog)
@@ -205,7 +235,7 @@ namespace Lunarion
                 if (File.Exists(Path.Combine(Samples, name))) Items.Add(new Entry { FileName = name, Bundled = true });
         }
 
-        public const string Extensions = "*.mp4;*.m4v;*.mov;*.wmv;*.avi;*.webm;*.mkv;*.jpg;*.jpeg;*.png;*.webp;*.gif";
+        public const string Extensions = "*.mp4;*.m4v;*.mov;*.wmv;*.avi;*.webm;*.mkv;*.jpg;*.jpeg;*.png;*.webp;*.gif;*.lunar";
         static readonly HashSet<string> Supported = new HashSet<string>(Extensions.Split(';').Select(x => x.Substring(1)),
                                                                       StringComparer.OrdinalIgnoreCase);
         public static bool ValidPath(string path) => !string.IsNullOrWhiteSpace(path) && path.Length > 3 &&
