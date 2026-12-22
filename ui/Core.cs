@@ -9,7 +9,7 @@ namespace Lunarion
     [Flags]
     enum Status { Connected = 512, Video = 1, Ready = 2, Manual = 4, Paused = 8, Released = 16,
                   Unload = 32, Failed = 64, Measuring = 128, Cycling = 1024, Battery = 2048 }
-    enum ActionId { Apply = 1, Pause, Stop, Unload, Startup, Report, Reload, Playlist, StopPlaylist }
+    enum ActionId { Apply = 1, Pause, Stop, Unload, Startup, Report, Reload, Playlist, StopPlaylist, PreviewLook, RestoreLook }
 
     static class Core
     {
@@ -51,14 +51,30 @@ namespace Lunarion
             return (Status)s.ToInt32();
         }
 
-        public static bool Command(IntPtr sender, ActionId id, string path = null)
+        public static bool Appearance(IntPtr sender,string path,Variant look)
+        {
+            using (var stream=new MemoryStream())
+            using (var writer=new BinaryWriter(stream))
+            {
+                writer.Write(path.Length);
+                writer.Write(System.Text.Encoding.Unicode.GetBytes(path));
+                if (look!=null) writer.Write(look.Encode());
+                return SendPacket(sender,look==null ? ActionId.RestoreLook : ActionId.PreviewLook,stream.ToArray());
+            }
+        }
+
+        public static bool Command(IntPtr sender, ActionId id, string path = null) =>
+            SendPacket(sender,id,path==null ? null : System.Text.Encoding.Unicode.GetBytes(path));
+
+        static bool SendPacket(IntPtr sender, ActionId id, byte[] bytes)
         {
             var target = Controller;
             if (target == IntPtr.Zero || GetWindowThreadProcessId(target, out int pid) == 0) return false;
             using (var process = Process.GetProcessById(pid))
                 if (!string.Equals(process.MainModule.FileName, Exe, StringComparison.OrdinalIgnoreCase)) return false;
-            var packet = new Packet { Id = (IntPtr)(int)id, Bytes = (path?.Length ?? 0) * 2,
-                                      Data = path == null ? IntPtr.Zero : Marshal.StringToHGlobalUni(path) };
+            var packet = new Packet { Id = (IntPtr)(int)id, Bytes = bytes?.Length ?? 0,
+                                      Data = bytes==null ? IntPtr.Zero : Marshal.AllocHGlobal(bytes.Length) };
+            if (bytes!=null) Marshal.Copy(bytes,0,packet.Data,bytes.Length);
             var ptr = Marshal.AllocHGlobal(Marshal.SizeOf(packet));
             try
             {

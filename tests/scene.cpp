@@ -99,7 +99,9 @@ int main() {
     for(auto path:{L"Lunarion-Test.mp4",L"motion.gif"}) {
         Scene movie;
         CHECK(SUCCEEDED(movie.openSource(nullptr,path,w)));
-        CHECK(SUCCEEDED(movie.draw(0,0,0,base.data(),w*4)));
+        auto hr=movie.draw(0,0,0,base.data(),w*4);
+        std::printf("Postprocess %ls initial frame: 0x%08lX\n",path,static_cast<unsigned long>(hr));
+        CHECK(SUCCEEDED(hr));
         CHECK(SUCCEEDED(movie.draw(.22,0,0,c.data(),w*4)) && c!=base);
         Look style;
         style.value[Look::Brightness]=80;

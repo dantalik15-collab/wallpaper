@@ -117,6 +117,25 @@ class App {
     Player player_;
     Picture picture_;
     std::unique_ptr<Scene> scene_;
+    Look look_;
+    HWND previewOwner_{};
+    int calendarMinute_=-1;
+    bool needsComposite() const {return isScene(path_) || !(look_==Look{});}
+    // Reuse the GPU resources when changing a slider. Switch renderer only at
+    // the boundary between an untouched media file and an adjusted variant.
+    void changeLook(Look next) {
+        if (next==look_) return;
+        bool was=needsComposite();
+        look_=std::move(next);
+        if (fullscreen_.released || path_.empty()) return;
+        if (was!=needsComposite()) {
+            if (!was && !picture_.active()) resumeAt_=0;
+            attach();
+        } else if (scene_) {
+            if (FAILED(scene_->configure(look_))) { attach(); return; }
+            drawScene(true);
+        }
+    }
     using Clock = std::chrono::steady_clock;
     Clock::time_point lastFrame_{}, nextFrame_{};
     double sceneTime_{};
@@ -124,7 +143,7 @@ class App {
     float mouseX_{}, mouseY_{};
     HANDLE wake_{};
 
-    void drawScene() {
+    void drawScene(bool force=false) {
         auto now = Clock::now();
         if (!paused_) sceneTime_ += std::chrono::duration<double>(now-lastFrame_).count();
         lastFrame_ = now;
@@ -135,17 +154,18 @@ class App {
             mouseX_ += (2.f*cursor.x/GetSystemMetrics(SM_CXSCREEN)-1-mouseX_)*smooth;
             mouseY_ += (2.f*cursor.y/GetSystemMetrics(SM_CYSCREEN)-1-mouseY_)*smooth;
         }
-        if (sceneFrames_ && !scene_->timeVarying() && std::abs(oldX-mouseX_)<.0001f && std::abs(oldY-mouseY_)<.0001f) {
+        if (!force && sceneFrames_ && !scene_->timeVarying() && std::abs(oldX-mouseX_)<.0001f && std::abs(oldY-mouseY_)<.0001f) {
             // A still with parallax needs no presents while the pointer is at rest.
             nextFrame_=now+std::chrono::milliseconds(50);
             return;
         }
-        if (FAILED(scene_->draw(sceneTime_,mouseX_,mouseY_))) {
+        auto frameResult=scene_->draw(sceneTime_,mouseX_,mouseY_);
+        if (FAILED(frameResult)) {
             clearSurface(); // Device or shell lost. The heartbeat reattaches.
             if (++retries_ >= 3) fail(L"Не удалось вывести сцену Direct3D.");
             return;
         }
-        ++sceneFrames_;
+        if (frameResult!=S_FALSE) ++sceneFrames_;
         retries_ = 0;
         const auto step = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0/scene_->fps()));
         nextFrame_ += step;
@@ -337,9 +357,18 @@ class App {
             return;
         }
         SetWindowLongPtrW(desktop_.window(), GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
-        if (isScene(path_)) {
+        if (needsComposite()) {
             auto next = std::make_unique<Scene>();
-            auto hr = next->open(desktop_.window(),path_);
+            auto hr = next->openSource(desktop_.window(),path_);
+            if (SUCCEEDED(hr)) hr=next->configure(look_);
+            if (FAILED(hr) && !isScene(path_)) {
+                next.reset();
+                look_={};
+                previewOwner_=nullptr;
+                attach();
+                if (!quietStartup_) error(owner_,L"Для файла недоступны эффекты. Восстановлен обычный режим.",hr);
+                return;
+            }
             if (FAILED(hr)) {
                 fail(L"Не удалось открыть сцену. Проверьте файл .lunar и поддержку Direct3D 11.",hr);
                 return;
@@ -385,6 +414,8 @@ class App {
         unloadReport_ = {};
         resumeAt_ = 0;
         path_ = std::move(path);
+        previewOwner_=nullptr;
+        look_=loadLook(path_);
         attach();
     }
 
@@ -504,6 +535,7 @@ class App {
         case stop:
             playlist_ = {};
             path_.clear();
+            previewOwner_=nullptr; look_={};
             quietStartup_ = false;
             failed_ = false;
             pause_.manual = false;
@@ -554,6 +586,15 @@ class App {
     }
 
     void tick() {
+        if (previewOwner_ && !IsWindow(previewOwner_)) {
+            previewOwner_=nullptr;
+            changeLook(loadLook(path_));
+        }
+        if (scene_ && ready_ && !paused_ && scene_->calendar() && !scene_->timeVarying()) {
+            SYSTEMTIME st{};
+            GetLocalTime(&st);
+            if (calendarMinute_!=st.wMinute) { calendarMinute_=st.wMinute; drawScene(true); }
+        }
         if (!path_.empty()) {
             const auto now = GetTickCount64();
             const bool inactive = pause_.suspended || pause_.displayOff || pause_.locked;
@@ -590,6 +631,25 @@ class App {
     // use the same window thread and handlers as the tray.
     LRESULT libraryAction(HWND sender, const COPYDATASTRUCT* data) {
         if (!data || picking_ || !libraryWindow(sender, data->dwData == 1)) return FALSE;
+        if (data->dwData==10 || data->dwData==11) {
+            if (!data->lpData || data->cbData>1048576 || path_.empty()) return FALSE;
+            Reader reader{Bytes(static_cast<const BYTE*>(data->lpData),data->cbData)};
+            if (reader.number()!=static_cast<int>(path_.size())) return FALSE;
+            auto bytes=reader.take(path_.size()*2);
+            if (!reader.valid || std::memcmp(bytes.data(),path_.data(),bytes.size())) return FALSE;
+            Look next;
+            if (data->dwData==10) {
+                if (!next.parse(reader.rest)) return FALSE;
+                previewOwner_=sender;
+            } else {
+                if (!reader.rest.empty()) return FALSE;
+                previewOwner_=nullptr;
+                next=loadLook(path_);
+            }
+            ReplyMessage(TRUE);
+            changeLook(std::move(next));
+            return TRUE;
+        }
         if (data->dwData == 8) {
             if (!data->lpData || !data->cbData || data->cbData > 524288 || data->cbData % sizeof(wchar_t))
                 return FALSE;

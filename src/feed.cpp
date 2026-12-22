@@ -22,7 +22,7 @@ HRESULT Feed::open(const wchar_t* path) {
     ComPtr<IMFAttributes> attrs;
     TRY(MFCreateAttributes(&attrs,2));
     TRY(attrs->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,TRUE));
-    TRY(attrs->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS,TRUE));
+
     TRY(MFCreateSourceReaderFromURL(path,attrs.Get(),&reader_));
     TRY(reader_->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS),FALSE));
     TRY(reader_->SetStreamSelection(streamId,TRUE));
@@ -49,7 +49,18 @@ HRESULT Feed::readFrame() {
         DWORD flags{};
         LONGLONG time{};
         TRY(reader_->ReadSample(streamId,0,nullptr,&flags,&time,&sample_));
-        if (flags & (MF_SOURCE_READERF_ERROR|MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED)) return E_FAIL;
+        if (flags & MF_SOURCE_READERF_ERROR) return E_FAIL;
+        if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) {
+            // Windows can renegotiate stride on the first decoded sample.
+            ComPtr<IMFMediaType> current;
+            TRY(reader_->GetCurrentMediaType(streamId,&current));
+            GUID subtype{};
+            UINT w{},h{};
+            TRY(current->GetGUID(MF_MT_SUBTYPE,&subtype));
+            TRY(MFGetAttributeSize(current.Get(),MF_MT_FRAME_SIZE,&w,&h));
+            if (subtype!=MFVideoFormat_RGB32 || w!=width || h!=height) return E_INVALIDARG;
+            stride_=static_cast<LONG>(MFGetAttributeUINT32(current.Get(),MF_MT_DEFAULT_STRIDE,static_cast<UINT>(stride_)));
+        }
         if (sample_) {
             if (initial_) origin_=time;
             next_=std::max(next_,start_+(double(time)-double(origin_))*1e-7);

@@ -60,14 +60,14 @@ struct Scene::Gpu {
     ComPtr<ID3D11RenderTargetView> pass;
     UINT w{}, h{};
     bool warp{};
-    HRESULT texture(const BYTE* data, UINT width, UINT height, bool mask, ID3D11ShaderResourceView** view) {
+    HRESULT texture(const BYTE* data, UINT width, UINT height, bool mono, ID3D11ShaderResourceView** view) {
         D3D11_TEXTURE2D_DESC desc{};
         desc.Width = width; desc.Height = height;
         desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
-        desc.Format = mask ? DXGI_FORMAT_R8_UNORM : format;
+        desc.Format = mono ? DXGI_FORMAT_R8_UNORM : format;
         desc.Usage = D3D11_USAGE_IMMUTABLE;
         desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        D3D11_SUBRESOURCE_DATA initial{data,width*(mask ? 1u : bgraPitch),0};
+        D3D11_SUBRESOURCE_DATA initial{data,width*(mono ? 1u : bgraPitch),0};
         ComPtr<ID3D11Texture2D> texture;
         TRY(device->CreateTexture2D(&desc,&initial,&texture));
         return device->CreateShaderResourceView(texture.Get(),nullptr,view);
@@ -272,8 +272,8 @@ HRESULT Scene::draw(double seconds, float x, float y, BYTE* pixels, UINT stride)
     p.panX=(1-p.scaleX)*v[Look::PanX]*.005f;
     p.panY=(1-p.scaleY)*v[Look::PanY]*.005f;
     p.tone={v[Look::Brightness]*.01f,v[Look::Contrast]*.01f,v[Look::Saturation]*.01f,v[Look::Blur]*.01f};
-    float angle=v[Look::Hue]*.01745329f;
-    p.shift={v[Look::Warmth]*.01f,std::sin(angle),std::cos(angle),float(v[Look::Filter])};
+    float hue=v[Look::Hue]*.01745329f;
+    p.shift={v[Look::Warmth]*.01f,std::sin(hue),std::cos(hue),float(v[Look::Filter])};
     p.mouse={.5f+x*.5f,.5f+y*.5f,float(v[Look::Cursor]),v[Look::Meter] ? g.widgets->level() : -1.f};
     if (g.caption && (v[Look::Clock] || v[Look::Date]) && g.widgets->refresh(v,false))
         TRY(g.texture(g.widgets->data(),768,256,false,g.caption.ReleaseAndGetAddressOf()));

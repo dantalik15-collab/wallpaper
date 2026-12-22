@@ -20,6 +20,27 @@ namespace Lunarion
         [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
         static extern void ClosePreview(IntPtr view);
 
+        [DllImport(Dll,CharSet=CharSet.Unicode,ExactSpelling=true), DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
+        static extern int OpenSource(out IntPtr view,string file,int width,out int fps);
+        [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
+        static extern int SetLook(IntPtr view,byte[] bytes,int length);
+        public readonly int Fps;
+        public SceneView(string path,int width,Variant look)
+        {
+            Image=new WriteableBitmap(width,width*9/16,96,96,PixelFormats.Bgr32,null);
+            try
+            {
+                Marshal.ThrowExceptionForHR(OpenSource(out handle,path,width,out Fps));
+                if(look!=null) Apply(look);
+                Draw(0);
+            }
+            catch { Dispose(); throw; }
+        }
+        public void Apply(Variant look)
+        {
+            var bytes=look.Encode();
+            Marshal.ThrowExceptionForHR(SetLook(handle,bytes,bytes.Length));
+        }
         IntPtr handle;
         public readonly WriteableBitmap Image;
         public SceneView(Project project, int width)
@@ -65,9 +86,8 @@ namespace Lunarion
         public ScenePreview(Image image, string path, int width)
         {
             target = image;
-            var project = Project.Read(path);
-            fps = project.Fps;
-            view = new SceneView(project,width);
+            view=new SceneView(path,width,Variant.Read(path));
+            fps=view.Fps;
             target.Source = view.Image;
             clock.Start();
             CompositionTarget.Rendering += Render;
