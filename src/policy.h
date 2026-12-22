@@ -9,9 +9,10 @@ struct PauseState {
     bool locked{};
     bool displayOff{};
     bool suspended{};
+    bool battery{};
 
     constexpr bool paused() const {
-        return manual || fullscreen || locked || displayOff || suspended;
+        return manual || fullscreen || locked || displayOff || suspended || battery;
     }
 };
 
@@ -19,7 +20,7 @@ enum class Foreground { normal, fullscreen, capture };
 enum class Transition { keep, release, restore };
 
 struct FullscreenPolicy {
-    static constexpr std::uint64_t delayMs = 10000;
+    std::uint64_t delayMs{10000};
     bool enabled{true};
     bool released{};
     std::uint64_t releaseAt{};

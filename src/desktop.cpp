@@ -44,7 +44,7 @@ BOOL CALLBACK findWorker(HWND top, LPARAM arg) {
 }
 }
 
-Foreground foregroundOnPrimary() {
+Foreground foregroundOnPrimary(const Preferences& prefs) {
     HWND foreground = GetForegroundWindow();
     if (!foreground || foreground == GetShellWindow() || foreground == GetDesktopWindow() ||
         process(foreground) == GetCurrentProcessId() ||
@@ -56,34 +56,49 @@ Foreground foregroundOnPrimary() {
     RECT r{};
     if (FAILED(DwmGetWindowAttribute(foreground, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) &&
         !GetWindowRect(foreground, &r)) return Foreground::normal;
-    // A normal maximized window on a monitor with a hidden taskbar can fill the screen.
-    if (IsZoomed(foreground) && (GetWindowLongPtrW(foreground, GWL_STYLE) & WS_CAPTION) == WS_CAPTION)
-        return Foreground::normal;
-    if (!covers(bounds(r), bounds(primaryBounds()))) return Foreground::normal;
+    const bool maximized = IsZoomed(foreground) &&
+        (GetWindowLongPtrW(foreground, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
+    const auto monitor = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST);
+    const bool primary = monitor == MonitorFromPoint({0,0}, MONITOR_DEFAULTTOPRIMARY);
+    const bool covered = maximized ? primary && prefs.pauseMaximized : covers(bounds(r), bounds(primaryBounds()));
+    if (!covered && (!primary || prefs.rules.empty())) return Foreground::normal;
 
-    // Resolve the name only for a new full-screen foreground window. No hooks
-    // or access to the captured image. Discard the full path immediately.
+    // Cache the name, never the decision. Rules can change while the same
+    // program stays in front, and a window can move or leave full screen.
     const DWORD pid = process(foreground);
     static DWORD cachedPid{};
     static HWND cachedWindow{};
-    static Foreground cachedResult{};
-    if (foreground == cachedWindow && pid == cachedPid) return cachedResult;
-    cachedPid = pid;
-    cachedWindow = foreground;
-    cachedResult = Foreground::fullscreen;
-    HANDLE app = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (app) {
-        wchar_t path[1024]{};
-        DWORD size = 1024;
-        if (QueryFullProcessImageNameW(app, 0, path, &size)) {
-            const auto slash = std::wcsrchr(path, L'\\');
-            const auto exe = slash ? slash + 1 : path;
-            if (!_wcsicmp(exe, L"SnippingTool.exe") || !_wcsicmp(exe, L"ScreenClippingHost.exe"))
-                cachedResult = Foreground::capture;
+    static std::wstring exe;
+    if (foreground != cachedWindow || pid != cachedPid) {
+        cachedPid = pid;
+        cachedWindow = foreground;
+        exe.clear();
+        HANDLE app = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if (app) {
+            wchar_t path[1024]{};
+            DWORD size = 1024;
+            if (QueryFullProcessImageNameW(app, 0, path, &size)) {
+                const auto slash = std::wcsrchr(path, L'\\');
+                exe = slash ? slash + 1 : path;
+            }
+            CloseHandle(app);
         }
-        CloseHandle(app);
     }
-    return cachedResult;
+    if (!_wcsicmp(exe.c_str(), L"SnippingTool.exe") || !_wcsicmp(exe.c_str(), L"ScreenClippingHost.exe"))
+        return Foreground::capture;
+    if (!exe.empty()) {
+        size_t start{};
+        while (start < prefs.rules.size()) {
+            const auto end = prefs.rules.find(L'\n', start);
+            const auto length = (end == std::wstring::npos ? prefs.rules.size() : end) - start;
+            if (length == exe.size() + 1 &&
+                !_wcsnicmp(exe.c_str(), prefs.rules.c_str() + start + 1, exe.size()))
+                return prefs.rules[start] == '+' ? Foreground::fullscreen : Foreground::normal;
+            if (end == std::wstring::npos) break;
+            start = end + 1;
+        }
+    }
+    return covered ? Foreground::fullscreen : Foreground::normal;
 }
 
 bool Desktop::attach(HINSTANCE instance) {

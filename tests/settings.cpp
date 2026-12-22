@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "playlist.h"
 #include <cstdio>
 #include <filesystem>
 
@@ -21,6 +22,24 @@ bool verify(HKEY root) {
     CHECK(settings.saveVideo(unicode) == ERROR_SUCCESS);
     CHECK(settings.saveUnload(false) == ERROR_SUCCESS);
 
+    const auto second = resolveVideo(L"motion.gif");
+    CHECK(!second.empty());
+    Playlist queue;
+    CHECK(!queue.parse(L"1\n" + video + L"\n" + second));
+    CHECK(!queue.parse(L"10\n" + video));
+    CHECK(queue.parse(L"10\n" + video + L"\n" + second));
+    CHECK(queue.next(0, false).empty() && queue.next(9999, false).empty());
+    CHECK(queue.next(10000, true).empty());
+    CHECK(queue.next(11000, false) == second);
+    CHECK(queue.next(12000, false).empty());
+    CHECK(queue.next(22000, false) == video);
+    settings.record(video);
+    settings.record(second);
+    settings.record(video);
+    wchar_t history[1024]{};
+    DWORD bytes = sizeof(history);
+    CHECK(RegGetValueW(root, L"Software\\Lunarion", L"History", RRF_RT_REG_SZ, nullptr, history, &bytes) == ERROR_SUCCESS);
+    CHECK(history == video + L"\n" + second);
     const Settings restarted(root);
     CHECK(restarted.load().lastVideo == unicode);
     CHECK(!restarted.load().unloadFullscreen);

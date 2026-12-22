@@ -1,9 +1,10 @@
 #pragma once
 #include <windows.h>
 #include "policy.h"
+#include "settings.h"
 
 namespace lunarion {
-Foreground foregroundOnPrimary();
+Foreground foregroundOnPrimary(const Preferences& prefs);
 class Desktop {
 public:
     bool attach(HINSTANCE instance);

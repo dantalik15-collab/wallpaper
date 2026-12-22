@@ -1,6 +1,7 @@
 #include "desktop.h"
 #include "diagnostics.h"
 #include "player.h"
+#include "playlist.h"
 #include "picture.h"
 #include "policy.h"
 #include "settings.h"
@@ -26,7 +27,7 @@ constexpr UINT_PTR heartbeat = 1;
 constexpr UINT_PTR reportTimer = 2;
 constexpr UINT_PTR animationTimer = 3;
 constexpr wchar_t controllerClass[] = L"Lunarion.Controller";
-enum Command : UINT { choose = 1, pauseToggle, stop, exitApp, unloadToggle, startupToggle, report, library };
+enum Command : UINT { choose = 1, pauseToggle, stop, exitApp, unloadToggle, startupToggle, report, library, stopPlaylist };
 
 std::wstring libraryExe() {
     std::wstring path(32768, L'\0');
@@ -119,6 +120,21 @@ class App {
     Diagnostics diagnostics_;
     UnloadReport unloadReport_;
     Settings settings_;
+    Preferences prefs_;
+    Playlist playlist_;
+
+    void updateBattery() {
+        SYSTEM_POWER_STATUS power{};
+        pause_.battery = prefs_.pauseBattery && GetSystemPowerStatus(&power) && power.ACLineStatus == 0;
+    }
+
+    void reloadRules() {
+        prefs_ = settings_.load();
+        fullscreen_.enabled = prefs_.unloadFullscreen;
+        fullscreen_.delayMs = 1000ULL * prefs_.delaySeconds;
+        fullscreen_.releaseAt = 0;
+        updateBattery();
+    }
     std::wstring savedVideo_;
     bool quietStartup_{};
     double resumeAt_{};
@@ -141,7 +157,8 @@ class App {
         if (fullscreen_.released) return L"Плеер выгружен";
         if (pause_.manual) return L"Пауза вручную";
         if (pause_.locked || pause_.suspended || pause_.displayOff) return L"Экран неактивен";
-        if (pause_.fullscreen) return L"Пауза — полноэкранное окно";
+        if (pause_.battery) return L"Пауза — питание от батареи";
+        if (pause_.fullscreen) return L"Пауза — активное приложение";
         return ready_ ? L"Воспроизведение" : L"Подготовка видео";
     }
 
@@ -188,6 +205,7 @@ class App {
         clearSurface();
         failed_ = true;
         path_.clear();
+        playlist_ = {};
         updateTray();
         if (!quietStartup_) error(owner_, reason, hr);
         quietStartup_ = false;
@@ -262,7 +280,7 @@ class App {
         } else load(true);
     }
 
-    void select(const std::wstring& input, bool restoring = false) {
+    void select(const std::wstring& input, bool restoring = false, bool cycling = false) {
         auto path = resolveVideo(input);
         if (path.empty()) {
             if (!restoring) error(owner_, L"Выберите доступное изображение или видео.");
@@ -274,6 +292,7 @@ class App {
             }
             return;
         }
+        if (!cycling) playlist_ = {};
         failed_ = false;
         retries_ = 0;
         pause_.manual = false;
@@ -348,7 +367,8 @@ class App {
         AppendMenuW(popup, MF_STRING | disabled, pauseToggle,
                     pause_.manual ? L"Снять ручную паузу" : L"Пауза вручную");
         AppendMenuW(popup, MF_STRING | (fullscreen_.enabled ? MF_CHECKED : MF_UNCHECKED),
-                    unloadToggle, L"Выгружать плеер через 10 с в полноэкранном режиме");
+                    unloadToggle, (L"Выгружать плеер через " + std::to_wstring(prefs_.delaySeconds) + L" с автопаузы окна").c_str());
+        if (playlist_.active()) AppendMenuW(popup, MF_STRING, stopPlaylist, L"Остановить плейлист");
         const auto startup = settings_.startup();
         AppendMenuW(popup, MF_STRING | (startup == Startup::off ? MF_UNCHECKED : MF_CHECKED),
                     startupToggle, startup == Startup::other ? L"Автозапуск другой копии Lunarion (отключить)"
@@ -396,7 +416,9 @@ class App {
             break;
         }
         case report: startReport(); break;
+        case stopPlaylist: playlist_ = {}; break;
         case stop:
+            playlist_ = {};
             path_.clear();
             quietStartup_ = false;
             failed_ = false;
@@ -419,11 +441,12 @@ class App {
             player_.seek(resumeAt_);
         }
         resumeAt_ = 0;
-        fullscreen_.update(pause_, foregroundOnPrimary(), GetTickCount64());
+        fullscreen_.update(pause_, foregroundOnPrimary(prefs_), GetTickCount64());
         ShowWindow(desktop_.window(), SW_SHOWNOACTIVATE);
         syncPlayback();
         if (ready_) {
             quietStartup_ = false;
+            settings_.record(path_);
             rememberVideo();
         }
     }
@@ -450,7 +473,7 @@ class App {
         if (!path_.empty()) {
             const auto now = GetTickCount64();
             const bool inactive = pause_.suspended || pause_.displayOff || pause_.locked;
-            const auto foreground = inactive || pause_.manual ? Foreground::normal : foregroundOnPrimary();
+            const auto foreground = inactive || pause_.manual ? Foreground::normal : foregroundOnPrimary(prefs_);
             // While loading, do not start an unload countdown. The ready event
             // rechecks the foreground before starting the first frame.
             if (ready_ || fullscreen_.released) {
@@ -473,12 +496,25 @@ class App {
             }
         }
         syncPlayback();
+        if (ready_ && playlist_.active()) {
+            auto file = playlist_.next(GetTickCount64(), pause_.paused());
+            if (!file.empty()) select(file, false, true);
+        }
     }
 
     // Read-only state query and a bounded set of UI actions. All mutations
     // use the same window thread and handlers as the tray.
     LRESULT libraryAction(HWND sender, const COPYDATASTRUCT* data) {
         if (!data || picking_ || !libraryWindow(sender)) return FALSE;
+        if (data->dwData == 8) {
+            if (!data->lpData || !data->cbData || data->cbData > 524288 || data->cbData % sizeof(wchar_t))
+                return FALSE;
+            if (!playlist_.parse(std::wstring(static_cast<const wchar_t*>(data->lpData), data->cbData / sizeof(wchar_t))))
+                return FALSE;
+            ReplyMessage(TRUE);
+            select(playlist_.files.front(), false, true);
+            return TRUE;
+        }
         if (data->dwData == 1) {
             if (!data->lpData || data->cbData < 2 || data->cbData > 65536 ||
                 data->cbData % sizeof(wchar_t)) return FALSE;
@@ -500,6 +536,8 @@ class App {
         case 5: command = startupToggle; break;
         case 6: if (!ready_ || diagnostics_.active()) return FALSE;
                 command = report; break;
+        case 7: reloadRules(); ReplyMessage(TRUE); tick(); return TRUE;
+        case 9: command = stopPlaylist; break;
         default: return FALSE;
         }
         ReplyMessage(TRUE);
@@ -517,7 +555,7 @@ class App {
         switch (msg) {
         case chooseMessage: showLibrary(); return 0;
         case stateMessage:
-            return 0x200 | (!path_.empty() ? 1 : 0) | (ready_ ? 2 : 0) |
+            return 0x200 | (playlist_.active() ? 1024 : 0) | (pause_.battery ? 2048 : 0) | (!path_.empty() ? 1 : 0) | (ready_ ? 2 : 0) |
                    (pause_.manual ? 4 : 0) | (pause_.paused() ? 8 : 0) |
                    (fullscreen_.released ? 16 : 0) | (fullscreen_.enabled ? 32 : 0) |
                    (failed_ ? 64 : 0) | (diagnostics_.active() ? 128 : 0);
@@ -549,6 +587,7 @@ class App {
             }
             return 0;
         case WM_POWERBROADCAST:
+            updateBattery();
             if (w == PBT_APMSUSPEND) pause_.suspended = true;
             if (w == PBT_APMRESUMEAUTOMATIC || w == PBT_APMRESUMESUSPEND) pause_.suspended = false;
             if (w == PBT_POWERSETTINGCHANGE && l) {
@@ -605,9 +644,8 @@ public:
     }
 
     int run(const wchar_t* input, bool atLogin) {
-        auto prefs = settings_.load();
-        savedVideo_ = std::move(prefs.lastVideo);
-        fullscreen_.enabled = prefs.unloadFullscreen;
+        reloadRules();
+        savedVideo_ = std::move(prefs_.lastVideo);
         quietStartup_ = atLogin;
         WNDCLASSW cls{};
         cls.hInstance = instance_;

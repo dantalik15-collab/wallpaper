@@ -7,8 +7,8 @@ using namespace lunarion;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "Failure: %s, line %d\n", #expr, __LINE__); return 1; } } while (false)
 
 int main() {
-    for (unsigned mask = 0; mask < 32; ++mask) {
-        PauseState s{bool(mask & 1), bool(mask & 2), bool(mask & 4), bool(mask & 8), bool(mask & 16)};
+    for (unsigned mask = 0; mask < 64; ++mask) {
+        PauseState s{bool(mask & 1), bool(mask & 2), bool(mask & 4), bool(mask & 8), bool(mask & 16), bool(mask & 32)};
         CHECK(s.paused() == (mask != 0));
         s.fullscreen = false;
         CHECK(s.paused() == ((mask & ~2u) != 0));
@@ -58,6 +58,16 @@ int main() {
     CHECK(policy.update(state, full, 85000) == Transition::restore && state.paused());
     policy.reset();
     CHECK(!policy.released && !policy.enabled);
+
+    policy.enabled = true;
+    policy.delayMs = 3000;
+    CHECK(policy.update(state, full, 90000) == Transition::keep);
+    CHECK(policy.update(state, full, 92999) == Transition::keep);
+    CHECK(policy.update(state, full, 93000) == Transition::release);
+    state.battery = true;
+    CHECK(policy.update(state, normal, 94000) == Transition::restore && state.paused());
+    state.battery = false;
+    CHECK(!state.paused());
 
     constexpr Bounds primary{0, 0, 1920, 1080};
     CHECK(covers(primary, primary));

@@ -45,7 +45,35 @@ Preferences Settings::load() const {
     if (RegGetValueW(root_, preferencesKey, L"UnloadFullscreen", RRF_RT_REG_DWORD,
                      nullptr, &flag, &size) == ERROR_SUCCESS && size == sizeof(flag))
         prefs.unloadFullscreen = flag != 0;
+    auto read = [&](const wchar_t* name, DWORD fallback) {
+        DWORD value{}, bytes = sizeof(value);
+        return RegGetValueW(root_, preferencesKey, name, RRF_RT_REG_DWORD, nullptr, &value, &bytes) == ERROR_SUCCESS
+            ? value : fallback;
+    };
+    prefs.delaySeconds = read(L"DelaySeconds", 10);
+    if (!prefs.delaySeconds || prefs.delaySeconds > 300) prefs.delaySeconds = 10;
+    prefs.pauseMaximized = read(L"PauseMaximized", 0) != 0;
+    prefs.pauseBattery = read(L"PauseBattery", 0) != 0;
+    prefs.rules = readString(root_, preferencesKey, L"Rules");
     return prefs;
+}
+
+void Settings::record(const std::wstring& path) const {
+    auto old = readString(root_, preferencesKey, L"History");
+    std::wstring result = path;
+    size_t start{};
+    for (int count = 1; count < 50 && start < old.size();) {
+        const auto cut = old.find(L'\n', start);
+        auto item = old.substr(start, cut - start);
+        if (item.size() + result.size() + 1 >= pathCapacity) break;
+        if (!item.empty() && _wcsicmp(path.c_str(), item.c_str())) {
+            result += L"\n" + item;
+            ++count;
+        }
+        if (cut == std::wstring::npos) break;
+        start = cut + 1;
+    }
+    if (result != old) writeString(root_, preferencesKey, L"History", result);
 }
 
 LSTATUS Settings::saveVideo(const std::wstring& path) const {

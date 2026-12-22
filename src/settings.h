@@ -8,6 +8,10 @@ inline constexpr wchar_t startupFlag[] = L"--startup";
 struct Preferences {
     std::wstring lastVideo;
     bool unloadFullscreen{true};
+    DWORD delaySeconds{10};
+    bool pauseMaximized{};
+    bool pauseBattery{};
+    std::wstring rules;
 };
 
 enum class Startup { off, current, other };
@@ -18,6 +22,7 @@ public:
     explicit Settings(HKEY root = HKEY_CURRENT_USER) : root_(root) {}
     Preferences load() const;
     LSTATUS saveVideo(const std::wstring& path) const;
+    void record(const std::wstring& path) const;
     LSTATUS saveUnload(bool enabled) const;
     Startup startup() const;
     LSTATUS setStartup(bool enabled) const;
