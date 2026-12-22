@@ -27,6 +27,20 @@ namespace Lunarion
         {
             for (int i = 0; i < Mask.Length; ++i) Mask[i] = value;
         }
+        public int ValueAt(int tick)
+        {
+            if (Keys.Count==0) return Opacity;
+            if (Keys.TryGetValue(tick,out int exact)) return exact;
+            var first=Keys.First();
+            var last=Keys.Last();
+            int a=last.Key-10000,b=first.Key+10000,lo=last.Value,hi=first.Value;
+            foreach (var k in Keys)
+            {
+                if (k.Key>tick) { b=k.Key; hi=k.Value; break; }
+                a=k.Key; lo=k.Value;
+            }
+            return (int)Math.Round(lo+(hi-lo)*(double)(tick-a)/(b-a));
+        }
         public SceneLayer Copy()
         {
             var e = (SceneLayer)MemberwiseClone();

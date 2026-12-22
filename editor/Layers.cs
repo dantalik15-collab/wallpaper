@@ -65,7 +65,7 @@ namespace Lunarion
             {
                 LayerName.Text=l.Name;
                 Visible.IsChecked=l.Visible;
-                Alpha.Value= !playing && l.Keys.TryGetValue(KeyTime,out int value) ? value : l.Opacity;
+                Alpha.Value=l.ValueAt(KeyTime);
                 Speed.Value=l.Speed; Density.Value=l.Density; Angle.Value=l.Angle;
             }
             Depth.Value=project.Parallax;

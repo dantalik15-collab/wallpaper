@@ -40,6 +40,7 @@ namespace Lunarion
         public Studio()
         {
             InitializeComponent();
+            EnableProject(false);
             Width = Math.Min(Width,SystemParameters.WorkArea.Width*.95);
             Height = Math.Min(Height,SystemParameters.WorkArea.Height*.94);
             foreach (var slider in new[] { Alpha, Speed, Density, Angle, Depth })
@@ -48,7 +49,11 @@ namespace Lunarion
                 slider.LostMouseCapture += (s,e) => drag = null;
                 slider.PreviewMouseLeftButtonUp += (s,e) => drag = null;
             }
-            StateChanged += (s,e) => Listen();
+            StateChanged += (s,e) =>
+            {
+                Frame.Margin = WindowState == WindowState.Maximized ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
+                Listen();
+            };
             Closing += (s,e) => { if (!Confirm()) e.Cancel = true; };
             Closed += (s,e) => { CompositionTarget.Rendering -= Render; view?.Dispose(); };
         }
@@ -98,12 +103,19 @@ namespace Lunarion
             var p = saved ? Project.Read(path) : Project.FromImage(Entry.LoadStill(path,3840,out _,out _));
             LoadProject(p,saved ? path : null,Path.GetFileNameWithoutExtension(path));
         }
+        void EnableProject(bool on)
+        {
+            foreach (UIElement element in Frame.Children)
+                if (Grid.GetRow(element)>=2) element.IsEnabled=on;
+            if (!on) Back.IsEnabled=Forward.IsEnabled=false;
+        }
         void LoadProject(Project p, string path, string title)
         {
             var next = new SceneView(p,Math.Min(p.Width,1024));
             view?.Dispose();
             view = next;
             project = p; name = title; file = path;
+            EnableProject(true);
             previewPhoto = null; Display.Source = view.Image;
             position = 0; mx = my = 0; frame = -1;
             past.Clear(); future.Clear();

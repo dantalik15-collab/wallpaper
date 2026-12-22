@@ -159,8 +159,8 @@ HRESULT Scene::update(Bytes config) {
     data_ = std::move(next);
     return S_OK;
 }
-bool Scene::animated() const {
-    return data_.parallax || std::any_of(data_.layers.begin(),data_.layers.end(),
+bool Scene::timeVarying() const {
+    return std::any_of(data_.layers.begin(),data_.layers.end(),
         [](const Layer& l){return l.enabled && (l.opacity || !l.keys.empty());});
 }
 std::wstring Scene::info() const {

@@ -19,7 +19,26 @@ static Buffer config(int type, int mask) {
     return b;
 }
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"Scene check failed: %s\n",#x); return 1; } } while(false)
+#ifdef _WIN32
+int main(int argc, char**) {
+    if (argc==2) {
+        CHECK(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)));
+        auto window=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,480,270,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+        CHECK(window);
+        {
+            Scene edited;
+            CHECK(SUCCEEDED(edited.open(window,L"editor-check.lunar")));
+            CHECK(edited.fps()==60 && edited.animated());
+            CHECK(SUCCEEDED(edited.draw(3.25,.5f,-.2f)));
+        }
+        DestroyWindow(window);
+        CoUninitialize();
+        std::puts("Editor file opened and presented by native renderer");
+        return 0;
+    }
+#else
 int main() {
+#endif
     SceneData data;
     Bytes masks;
     auto b = config(1,255);

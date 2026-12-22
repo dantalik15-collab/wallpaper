@@ -17,7 +17,8 @@ public:
     HRESULT init(HWND window, int width, int height, Bytes pixels, UINT outW, UINT outH);
     HRESULT update(Bytes config);
     HRESULT draw(double seconds, float x, float y, BYTE* pixels = nullptr, UINT stride = 0);
-    bool animated() const;
+    bool timeVarying() const;
+    bool animated() const { return data_.parallax || timeVarying(); }
     int fps() const { return data_.fps; }
     std::wstring info() const;
 };

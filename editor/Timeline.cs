@@ -77,7 +77,7 @@ namespace Lunarion
                 if (closest>=0 && Math.Abs(closest-KeyTime)*Bars.ActualWidth/10000<7)
                     position=closest*project.Duration/10000.0;
                 writing=true;
-                Alpha.Value=Layer.Keys.TryGetValue(KeyTime,out int value) ? value : Layer.Opacity;
+                Alpha.Value=Layer.ValueAt(KeyTime);
                 writing=false;
                 Values();
             }

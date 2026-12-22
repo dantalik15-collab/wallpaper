@@ -16,6 +16,13 @@ try {
     if ($editor.ExitCode -ne 0) { throw "Editor test failed ($($editor.ExitCode))" }
     if ($core.HasExited) { throw 'Core exited with editor' }
     Write-Output 'Editor closed and Core is still running'
+    $native = (Resolve-Path 'build/windows/Release/scene_test.exe').Path
+    Copy-Item "$checks/Сцена.lunar" "$checks/editor-check.lunar"
+    Push-Location $checks
+    try {
+        & $native --editor
+        if ($LASTEXITCODE) { throw 'Native scene integration failed' }
+    } finally { Pop-Location }
     $ui = Start-Process "$Folder/Lunarion.exe" -ArgumentList "--smoke `"$checks`"" -PassThru
     if (!$ui.WaitForExit(135000)) {
         $ui.Kill()

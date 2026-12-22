@@ -128,11 +128,17 @@ class App {
         auto now = Clock::now();
         if (!paused_) sceneTime_ += std::chrono::duration<double>(now-lastFrame_).count();
         lastFrame_ = now;
+        const float oldX=mouseX_, oldY=mouseY_;
         POINT cursor{};
         if (GetCursorPos(&cursor)) {
             const float smooth = 1.f - std::exp(-10.f / scene_->fps());
             mouseX_ += (2.f*cursor.x/GetSystemMetrics(SM_CXSCREEN)-1-mouseX_)*smooth;
             mouseY_ += (2.f*cursor.y/GetSystemMetrics(SM_CYSCREEN)-1-mouseY_)*smooth;
+        }
+        if (sceneFrames_ && !scene_->timeVarying() && std::abs(oldX-mouseX_)<.0001f && std::abs(oldY-mouseY_)<.0001f) {
+            // A still with parallax needs no presents while the pointer is at rest.
+            nextFrame_=now+std::chrono::milliseconds(50);
+            return;
         }
         if (FAILED(scene_->draw(sceneTime_,mouseX_,mouseY_))) {
             clearSurface(); // Device or shell lost. The heartbeat reattaches.
