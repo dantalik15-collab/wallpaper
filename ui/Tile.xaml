@@ -8,7 +8,7 @@
      <Path Data="{StaticResource Film}" Stroke="#89849B" Width="28" Height="28"/>
      <Image Source="{Binding Cover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
      <Border Background="#B00C0A17" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="7" Margin="10" Padding="7">
-      <Path Data="{StaticResource Film}" Width="13" Height="13" Stroke="White" StrokeThickness="1.2"/>
+      <TextBlock Text="{Binding Format}" Foreground="White" FontSize="10" FontWeight="SemiBold"/>
      </Border>
      <Border x:Name="Mark" Background="{StaticResource Violet}" Width="28" Height="28" CornerRadius="14" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10">
       <Path Data="{StaticResource Check}" Width="14" Height="14" Stroke="White" StrokeThickness="2"/>

@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "picture.h"
 #include <cwchar>
 
 namespace lunarion {
@@ -70,7 +71,14 @@ LSTATUS Settings::setStartup(bool enabled) const {
 }
 
 std::wstring resolveVideo(const std::wstring& path) {
-    if (path.size() < 5 || _wcsicmp(path.c_str() + path.size() - 4, L".mp4")) return {};
+    const auto dot = path.find_last_of(L'.');
+    if (dot == std::wstring::npos) return {};
+    if (!isPicture(path)) {
+        bool supported = false;
+        for (const auto ext : {L".mp4",L".m4v",L".mov",L".wmv",L".avi",L".webm",L".mkv"})
+            if (!_wcsicmp(path.c_str() + dot, ext)) supported = true;
+        if (!supported) return {};
+    }
     std::wstring full(pathCapacity, L'\0');
     const auto n = GetFullPathNameW(path.c_str(), pathCapacity, full.data(), nullptr);
     if (!n || n >= pathCapacity) return {};

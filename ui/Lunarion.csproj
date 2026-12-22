@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Runtime.Serialization"/>
+    <Reference Include="System.Drawing"/>
     <Resource Include="../src/lunarion.ico" Link="lunarion.ico"/>
   </ItemGroup>
 </Project>

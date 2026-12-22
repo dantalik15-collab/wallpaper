@@ -20,7 +20,11 @@ namespace Lunarion
         public string FullPath => Bundled ? Path.Combine(Catalog.Samples, FileName) : FileName;
         public string Title => Bundled && Catalog.Titles.TryGetValue(FileName, out var name)
             ? name : Path.GetFileNameWithoutExtension(FileName);
-        public string Origin => Bundled ? "Коллекция Lunarion" : "Мои видео";
+        public string Origin => Bundled ? "Коллекция Lunarion" : "Мои обои";
+        public string Format => Path.GetExtension(FileName).TrimStart('.').ToUpperInvariant();
+        public bool IsGif => Format == "GIF";
+        public bool IsStill => Format == "PNG" || Format == "JPG" || Format == "JPEG" || Format == "WEBP";
+        public string Kind => IsStill ? "Изображение" : IsGif ? "GIF" : "Видео";
         public BitmapSource Cover { get; private set; }
         public string Resolution { get; private set; } = "—";
         public string Rate { get; private set; } = "—";
@@ -46,10 +50,24 @@ namespace Lunarion
         public Action Decode()
         {
             const int limit = 512;
-            var bytes = new byte[limit * limit * 4];
+
             try
             {
                 var length = new FileInfo(FullPath).Length;
+                if (IsStill || IsGif)
+                {
+                    var src = LoadStill(FullPath, limit, out int width, out int height);
+                    return () =>
+                    {
+                        Loaded = true;
+                        Cover = src;
+                        Issue = null;
+                        Resolution = $"{width} × {height}";
+                        Size = $"{length / 1048576.0:0.0} МиБ";
+                        Changed();
+                    };
+                }
+                var bytes = new byte[limit * limit * 4];
                 int result = ReadCover(FullPath, out var info, bytes, limit);
                 BitmapSource cover = null;
                 if (result >= 0)
@@ -77,8 +95,33 @@ namespace Lunarion
             catch (Exception e)
             {
                 var issue = e is IOException || e is UnauthorizedAccessException
-                    ? "Файл недоступен" : "Проверьте Lunarion.Media.dll";
+                    ? "Файл недоступен" : IsStill || IsGif ? "Нет декодера изображения" : "Проверьте Lunarion.Media.dll";
                 return () => { Loaded = true; Issue = issue; Changed(); };
+            }
+        }
+
+        public static BitmapSource LoadStill(string path, int limit, out int width, out int height)
+        {
+            using (var file = File.OpenRead(path))
+            {
+                var frame = BitmapFrame.Create(file, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                width = frame.PixelWidth;
+                height = frame.PixelHeight;
+                if (width <= 0 || height <= 0 || (long)width * height > 64000000)
+                    throw new InvalidDataException();
+                file.Position = 0;
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.StreamSource = file;
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                if (limit > 0 && Math.Max(width, height) > limit)
+                {
+                    if (width > height) bitmap.DecodePixelWidth = limit;
+                    else bitmap.DecodePixelHeight = limit;
+                }
+                bitmap.EndInit();
+                bitmap.Freeze();
+                return bitmap;
             }
         }
 
@@ -130,9 +173,12 @@ namespace Lunarion
                 if (File.Exists(Path.Combine(Samples, name))) Items.Add(new Entry { FileName = name, Bundled = true });
         }
 
+        public const string Extensions = "*.mp4;*.m4v;*.mov;*.wmv;*.avi;*.webm;*.mkv;*.jpg;*.jpeg;*.png;*.webp;*.gif";
+        static readonly HashSet<string> Supported = new HashSet<string>(Extensions.Split(';').Select(x => x.Substring(1)),
+                                                                      StringComparer.OrdinalIgnoreCase);
         public static bool ValidPath(string path) => !string.IsNullOrWhiteSpace(path) && path.Length > 3 &&
-            path[1] == ':' && path[2] == '\\' && path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) &&
-            path.IndexOfAny(Path.GetInvalidPathChars()) == -1;
+            path[1] == ':' && path[2] == '\\' && path.IndexOfAny(Path.GetInvalidPathChars()) == -1 &&
+            Supported.Contains(Path.GetExtension(path));
 
         public Entry Find(string path) => Items.FirstOrDefault(e => string.Equals(e.FullPath, path, StringComparison.OrdinalIgnoreCase));
 

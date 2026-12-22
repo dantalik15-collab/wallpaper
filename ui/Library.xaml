@@ -42,8 +42,8 @@
       <Button Style="{StaticResource Nav}" Click="Navigate" Tag="Favorites" ToolTip="Избранное">
        <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Heart}"/><TextBlock Style="{StaticResource Label}" Text="Избранное"/></StackPanel>
       </Button>
-      <Button Style="{StaticResource Nav}" Click="Navigate" Tag="Mine" ToolTip="Мои видео">
-       <StackPanel Orientation="Horizontal"><Path Data="M2,6 Q2,4 4,4 H10 L13,7 H20 Q22,7 22,9 V19 Q22,21 20,21 H4 Q2,21 2,19 Z M2,11 H22"/><TextBlock Style="{StaticResource Label}" Text="Мои видео"/></StackPanel>
+      <Button Style="{StaticResource Nav}" Click="Navigate" Tag="Mine" ToolTip="Мои обои">
+       <StackPanel Orientation="Horizontal"><Path Data="M2,6 Q2,4 4,4 H10 L13,7 H20 Q22,7 22,9 V19 Q22,21 20,21 H4 Q2,21 2,19 Z M2,11 H22"/><TextBlock Style="{StaticResource Label}" Text="Мои обои"/></StackPanel>
       </Button>
       <Button Style="{StaticResource Nav}" Click="Navigate" Tag="BuiltIn" ToolTip="Коллекция Lunarion">
        <StackPanel Orientation="Horizontal"><Path Data="M12,2 L22,7 L12,12 L2,7 Z M2,12 L12,17 L22,12 M2,17 L12,22 L22,17"/><TextBlock Style="{StaticResource Label}" Text="Встроенные"/></StackPanel>
@@ -59,13 +59,13 @@
     <Grid x:Name="Gallery" Margin="20,14,20,0">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="66"/></Grid.RowDefinitions>
      <DockPanel>
-      <Button DockPanel.Dock="Right" Click="Import" Style="{StaticResource Primary}" ToolTip="Добавить MP4  ·  Ctrl+O">
+      <Button DockPanel.Dock="Right" Click="Import" Style="{StaticResource Primary}" ToolTip="Добавить обои  ·  Ctrl+O">
        <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Plus}" Stroke="White" Width="14"/><TextBlock Text="Добавить" Margin="10,0,0,0"/></StackPanel>
       </Button>
       <TextBlock x:Name="TitleText" Text="Библиотека" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center"/>
      </DockPanel>
      <DockPanel Grid.Row="1" Margin="0,13,0,12">
-      <Button DockPanel.Dock="Right" x:Name="Drawer" Style="{StaticResource Field}" Click="TogglePane" ToolTip="Свойства видео" Margin="10,0,0,0" Width="42">
+      <Button DockPanel.Dock="Right" x:Name="Drawer" Style="{StaticResource Field}" Click="TogglePane" ToolTip="Свойства обоев" Margin="10,0,0,0" Width="42">
        <Path Data="M2,3 H22 V21 H2 Z M14,3 V21"/>
       </Button>
       <Button DockPanel.Dock="Right" x:Name="Sort" Style="{StaticResource Field}" Click="SortItems" Margin="10,0,0,0" ToolTip="Изменить порядок">
@@ -128,6 +128,7 @@
        <StackPanel Margin="16,0,16,14">
         <Grid x:Name="PreviewBox" Background="#0C0C11" Height="162">
          <Image Source="{Binding Cover}" Stretch="UniformToFill"/>
+         <Image x:Name="GifFrame" Stretch="Uniform"/>
          <MediaElement x:Name="Movie" Visibility="Collapsed" LoadedBehavior="Manual" UnloadedBehavior="Close" IsMuted="True" Stretch="Uniform"
                        MediaEnded="Loop" MediaFailed="MovieFailed"/>
          <Button x:Name="PreviewButton" Click="PlayPreview" ToolTip="Предпросмотр" Background="#960B0918" Width="43" Height="43">
@@ -144,7 +145,7 @@
          <TextBlock Text="{Binding Origin}" Style="{StaticResource Small}"/>
         </DockPanel>
         <Border Style="{StaticResource Rule}"/>
-        <TextBlock Text="Сведения о видео" FontWeight="SemiBold" FontSize="17" Margin="0,0,0,8"/>
+        <TextBlock Text="Сведения о файле" FontWeight="SemiBold" FontSize="17" Margin="0,0,0,8"/>
         <Grid>
          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
          <StackPanel TextElement.Foreground="{StaticResource Muted}">
@@ -152,7 +153,7 @@
           <TextBlock Text="Частота кадров" Margin="0,6"/><TextBlock Text="Размер файла" Margin="0,6"/>
          </StackPanel>
          <StackPanel Grid.Column="1" TextBlock.TextAlignment="Right">
-          <TextBlock Text="MP4" Margin="0,6"/><TextBlock Text="{Binding Resolution}" Margin="0,6"/>
+          <TextBlock Text="{Binding Format}" Margin="0,6"/><TextBlock Text="{Binding Resolution}" Margin="0,6"/>
           <TextBlock Text="{Binding Rate}" Margin="0,6"/><TextBlock Text="{Binding Size}" Margin="0,6"/>
          </StackPanel>
         </Grid>
@@ -184,7 +185,7 @@
        <DockPanel>
         <CheckBox x:Name="AutoPreview" DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="16,0,0,0" Click="ChangePreview" AutomationProperties.Name="Автопросмотр"/>
         <StackPanel>
-         <TextBlock Text="Автопросмотр выбранного видео" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+         <TextBlock Text="Автопросмотр видео и GIF" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
          <TextBlock Style="{StaticResource Small}" Margin="0,6,0,0" Text="Воспроизводить ролик в панели свойств без звука. При сворачивании окна просмотр остановится."/>
         </StackPanel>
        </DockPanel>

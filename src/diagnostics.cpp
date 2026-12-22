@@ -130,7 +130,9 @@ std::wstring videoInfo(const wchar_t* path) {
         return L"Сведения о видео недоступны";
     GUID subtype{};
     type->GetGUID(MF_MT_SUBTYPE, &subtype);
-    std::wstring text = L"MP4";
+    const auto ext = std::wcsrchr(path,L'.');
+    std::wstring text = ext ? ext + 1 : L"Видео";
+    CharUpperBuffW(text.data(), static_cast<DWORD>(text.size()));
     if (subtype == MFVideoFormat_H264) text += L" · H.264";
     else if (subtype == MFVideoFormat_HEVC) text += L" · HEVC";
     else if (subtype == MFVideoFormat_VP90) text += L" · VP9";

@@ -1,6 +1,7 @@
 #include "desktop.h"
 #include "diagnostics.h"
 #include "player.h"
+#include "picture.h"
 #include "policy.h"
 #include "settings.h"
 
@@ -23,6 +24,7 @@ constexpr UINT chooseMessage = WM_APP + 3;
 constexpr UINT stateMessage = WM_APP + 8;
 constexpr UINT_PTR heartbeat = 1;
 constexpr UINT_PTR reportTimer = 2;
+constexpr UINT_PTR animationTimer = 3;
 constexpr wchar_t controllerClass[] = L"Lunarion.Controller";
 enum Command : UINT { choose = 1, pauseToggle, stop, exitApp, unloadToggle, startupToggle, report, library };
 
@@ -87,8 +89,8 @@ HRESULT pickVideo(HWND owner, std::wstring& path) {
     Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
     HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
     if (FAILED(hr)) return hr;
-    const COMDLG_FILTERSPEC filter{L"Видео MP4 (H.264)", L"*.mp4"};
-    dialog->SetTitle(L"Lunarion — выбрать видеообои");
+    const COMDLG_FILTERSPEC filter{L"Обои", L"*.mp4;*.mov;*.m4v;*.wmv;*.webm;*.mkv;*.avi;*.png;*.jpg;*.jpeg;*.webp;*.gif"};
+    dialog->SetTitle(L"Lunarion — выбрать обои");
     dialog->SetOptions(FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
     dialog->SetFileTypes(1, &filter);
     hr = dialog->Show(owner);
@@ -111,6 +113,7 @@ class App {
     HPOWERNOTIFY power_{};
     Desktop desktop_;
     Player player_;
+    Picture picture_;
     PauseState pause_;
     FullscreenPolicy fullscreen_;
     Diagnostics diagnostics_;
@@ -175,6 +178,8 @@ class App {
         paused_ = true;
         fullscreen_.releaseAt = 0;
         deadline_ = 0;
+        KillTimer(owner_, animationTimer);
+        picture_.close();
         player_.close();
         desktop_.detach();
     }
@@ -207,7 +212,11 @@ class App {
         if (ready_ && pause_.paused() != paused_) {
             cancelReport(); // Do not label a mixed interval as playback or pause.
             const bool requested = pause_.paused();
-            const HRESULT hr = player_.pause(requested);
+            HRESULT hr = S_OK;
+            if (picture_.active()) {
+                KillTimer(owner_, animationTimer);
+                if (!requested && picture_.delay()) SetTimer(owner_, animationTimer, picture_.delay(), nullptr);
+            } else hr = player_.pause(requested);
             if (FAILED(hr)) {
                 playbackFailure(L"Не удалось изменить состояние плеера.", {0, 0, hr});
                 return;
@@ -242,13 +251,21 @@ class App {
             return;
         }
         SetWindowLongPtrW(desktop_.window(), GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
-        load(true);
+        if (isPicture(path_)) {
+            const auto hr = picture_.open(path_);
+            if (FAILED(hr)) {
+                fail(L"Не удалось открыть изображение. Для WebP может потребоваться расширение Windows.", hr);
+                return;
+            }
+            markReady();
+            InvalidateRect(desktop_.window(), nullptr, FALSE);
+        } else load(true);
     }
 
     void select(const std::wstring& input, bool restoring = false) {
         auto path = resolveVideo(input);
         if (path.empty()) {
-            if (!restoring) error(owner_, L"Выберите существующий файл MP4 с видеодорожкой H.264.");
+            if (!restoring) error(owner_, L"Выберите доступное изображение или видео.");
             else if (!quietStartup_) return;
             else {
                 failed_ = true;
@@ -302,8 +319,8 @@ class App {
         KillTimer(owner_, reportTimer);
         if (!ready_ || !diagnostics_.active()) return;
         const auto numbers = diagnostics_.finish(player_);
-        const auto mode = player_.gpuRequested() ? L"Direct3D 11 / DXGI" : L"Выбор Windows";
-        const auto message = videoInfo(path_.c_str()) + L"\n" + status() + L" · " + mode +
+        const auto mode = picture_.active() ? L"GDI+" : player_.gpuRequested() ? L"Direct3D 11 / DXGI" : L"Выбор Windows";
+        const auto message = (picture_.active() ? picture_.info() : videoInfo(path_.c_str())) + L"\n" + status() + L" · " + mode +
             L"\n\n" + numbers + L"\nВыгрузок с момента выбора видео — " +
             std::to_wstring(unloads_) + unloadReport_.summary() + L"\n\nCtrl+C — скопировать отчёт";
         MessageBoxW(owner_, message.c_str(), L"Lunarion 0.2.0 · Диагностика", MB_OK | MB_ICONINFORMATION);
@@ -327,7 +344,7 @@ class App {
         AppendMenuW(popup, MF_GRAYED, 0, status());
         AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(popup, MF_STRING, library, L"Открыть библиотеку");
-        AppendMenuW(popup, MF_STRING, choose, L"Выбрать видео…");
+        AppendMenuW(popup, MF_STRING, choose, L"Выбрать обои…");
         AppendMenuW(popup, MF_STRING | disabled, pauseToggle,
                     pause_.manual ? L"Снять ручную паузу" : L"Пауза вручную");
         AppendMenuW(popup, MF_STRING | (fullscreen_.enabled ? MF_CHECKED : MF_UNCHECKED),
@@ -393,6 +410,24 @@ class App {
         }
     }
 
+    void markReady() {
+        deadline_ = 0;
+        retries_ = 0;
+        ready_ = true;
+        if (resumeAt_ > 0 && std::isfinite(resumeAt_)) {
+            // A driver can reject a seek. In that case, play from the start.
+            player_.seek(resumeAt_);
+        }
+        resumeAt_ = 0;
+        fullscreen_.update(pause_, foregroundOnPrimary(), GetTickCount64());
+        ShowWindow(desktop_.window(), SW_SHOWNOACTIVATE);
+        syncPlayback();
+        if (ready_) {
+            quietStartup_ = false;
+            rememberVideo();
+        }
+    }
+
     void mediaEvent(MediaEvent notice) {
         const auto event = notice.type;
         if (!desktop_.valid()) return;
@@ -404,23 +439,7 @@ class App {
                                                            : L"Ошибка вывода на рабочий стол.", {event, 0, hr});
                 return;
             }
-            if (!ready_) {
-                deadline_ = 0;
-                retries_ = 0;
-                ready_ = true;
-                if (resumeAt_ > 0 && std::isfinite(resumeAt_)) {
-                    // A driver can reject a seek. In that case, play from the start.
-                    player_.seek(resumeAt_);
-                }
-                resumeAt_ = 0;
-                fullscreen_.update(pause_, foregroundOnPrimary(), GetTickCount64());
-                ShowWindow(desktop_.window(), SW_SHOWNOACTIVATE);
-                syncPlayback();
-                if (ready_) {
-                    quietStartup_ = false;
-                    rememberVideo();
-                }
-            }
+            if (!ready_) markReady();
         } else {
             const auto detail = player_.details(notice);
             playbackFailure(mediaReason(detail), detail);
@@ -517,6 +536,11 @@ class App {
         case WM_TIMER:
             if (w == heartbeat) tick();
             if (w == reportTimer) showReport();
+            if (w == animationTimer && ready_ && !paused_ && picture_.delay() && desktop_.valid()) {
+                picture_.advance();
+                InvalidateRect(desktop_.window(), nullptr, FALSE);
+                SetTimer(owner_, animationTimer, picture_.delay(), nullptr);
+            }
             return 0;
         case WM_WTSSESSION_CHANGE:
             if (w == WTS_SESSION_LOCK || w == WTS_SESSION_UNLOCK) {
@@ -555,10 +579,15 @@ class App {
         if (msg == WM_ERASEBKGND) return 1;
         if (msg == WM_PAINT) {
             PAINTSTRUCT paint{};
-            BeginPaint(window, &paint);
-            EndPaint(window, &paint);
+            const auto dc = BeginPaint(window, &paint);
             auto app = reinterpret_cast<App*>(GetWindowLongPtrW(window, GWLP_USERDATA));
-            if (app && app->ready_) app->player_.repaint();
+            if (app && app->ready_ && app->picture_.active()) {
+                RECT bounds{};
+                GetClientRect(window, &bounds);
+                app->picture_.draw(dc, bounds);
+            }
+            EndPaint(window, &paint);
+            if (app && app->ready_ && !app->picture_.active()) app->player_.repaint();
             return 0;
         }
         return DefWindowProcW(window, msg, w, l);
