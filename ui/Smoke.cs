@@ -151,6 +151,18 @@ namespace Lunarion
                 dialog.Show();
                 try {await dialog.CheckPanel(directory,Check);}
                 finally {dialog.Close();}
+                var adjusted=new Variant();
+                adjusted[Field.Brightness]=21;
+                adjusted.Save(photo.FullPath);
+                (await Task.Run(photo.Decode))();
+                Check(photo.Cover?.PixelWidth==384 && photo.Resolution=="1024 × 640","Custom still cover");
+                new Variant().Save(photo.FullPath);
+                Check(Variant.Read(photo.FullPath)==null,"Return to original renderer");
+                using(var video=new SceneView(test,384,adjusted))
+                {
+                    video.Draw(.22);
+                    Check(video.Image.PixelWidth==384 && video.Fps>=24,"WPF video adjustment");
+                }
                 if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
                 {
                     var sender = new WindowInteropHelper(this).Handle;

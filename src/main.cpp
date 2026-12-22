@@ -175,6 +175,7 @@ class App {
         if (frameResult!=S_FALSE) ++sceneFrames_;
         retries_ = 0;
         const auto step = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0/scene_->fps()));
+        if (force) nextFrame_=now;
         nextFrame_ += step;
         if (nextFrame_ <= now) nextFrame_ = now + step;
     }

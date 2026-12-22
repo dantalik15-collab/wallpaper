@@ -36,6 +36,7 @@ namespace Lunarion
                 return pixels;
             }
             await Shot("properties",1330,846);
+            await Shot("properties-large",1920,1080);
             var before=Pixels();
             SetPalette(1); RefreshPreview();
             await Shot("amber",960,620);
@@ -46,13 +47,19 @@ namespace Lunarion
             page=1;Build();
             Controls.Children.OfType<Slider>().First().Value=22;
             check(current[Field.Brightness]==22,"Color slider");
+            RefreshPreview();
+            await Shot("color",1280,760);
             page=2;Build();
             SetBrush(1);paint.Dab(105,110,42,false);current.Mask=paint.Mask;
             SetBrush(0);
+            current[Field.Snow]=100;
+            RefreshPreview();
             page=3;Build();
             current.Text="Лунная ночь";
             current[Field.Clock]=1;
             RefreshPreview();
+            Build();
+            await Shot("widgets",1280,760);
             var encoded=current.Encode();
             check(Variant.Decode(encoded).Encode().SequenceEqual(encoded),"Mask, clock and caption round trip");
             var path=Path.Combine(directory,"Сцена.lunar");

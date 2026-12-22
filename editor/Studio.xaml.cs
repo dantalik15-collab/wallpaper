@@ -111,7 +111,7 @@ namespace Lunarion
         }
         void LoadProject(Project p, string path, string title)
         {
-            var next = new SceneView(p,Math.Min(p.Width,1024));
+            var next = new SceneView(p,p.Neon ? 1024 : Math.Min(p.Width,1024));
             view?.Dispose();
             view = next;
             project = p; name = title; file = path;
@@ -238,7 +238,7 @@ namespace Lunarion
             var next = from.Last();
             if (next.Photo!=project.Photo)
             {
-                var replacement = new SceneView(next,Math.Min(next.Width,1024));
+                var replacement = new SceneView(next,next.Neon ? 1024 : Math.Min(next.Width,1024));
                 view.Dispose(); view = replacement; previewPhoto = null; Display.Source = view.Image;
             }
             to.Add(project);

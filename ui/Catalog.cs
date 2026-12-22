@@ -66,19 +66,25 @@ namespace Lunarion
             try
             {
                 var length = new FileInfo(FullPath).Length;
+                var variant=Variant.Read(FullPath);
+                BitmapSource StyledCover(BitmapSource fallback)
+                {
+                    try
+                    {
+                        using(var view=new SceneView(FullPath,384,variant))
+                        {
+                            var result=view.Image.Clone();
+                            result.Freeze();
+                            return result;
+                        }
+                    }
+                    catch when(fallback!=null) {return fallback;}
+                }
                 if (IsScene)
                 {
                     var project = Project.Read(FullPath);
-                    BitmapSource src;
-                    if(project.Neon)
-                    {
-                        using(var view=new SceneView(FullPath,384,Variant.Read(FullPath)))
-                        {
-                            src=view.Image.Clone();
-                            src.Freeze();
-                        }
-                    }
-                    else src=project.Thumbnail();
+                    var src=project.Neon ? StyledCover(null) : project.Thumbnail();
+                    if(!project.Neon && variant!=null) src=StyledCover(src);
                     string dimensions = project.Neon ? "Процедурная сцена" : $"{project.Width} × {project.Height}";
                     string rate = $"{project.Fps} кадр/с";
                     string duration = TimeSpan.FromSeconds(project.Duration).ToString(@"mm\:ss");
@@ -90,20 +96,21 @@ namespace Lunarion
                         Resolution = dimensions;
                         Rate = rate;
                         Duration = duration;
-                        Size = $"{length / 1048576.0:0.0} МиБ";
+                        Size = length<104858 ? $"{length / 1024.0:0.0} КиБ" : $"{length / 1048576.0:0.0} МиБ";
                         Changed();
                     };
                 }
                 if (IsStill || IsGif)
                 {
                     var src = LoadStill(FullPath, limit, out int width, out int height);
+                    if(variant!=null) src=StyledCover(src);
                     return () =>
                     {
                         Loaded = true;
                         Cover = src;
                         Issue = null;
                         Resolution = $"{width} × {height}";
-                        Size = $"{length / 1048576.0:0.0} МиБ";
+                        Size = length<104858 ? $"{length / 1024.0:0.0} КиБ" : $"{length / 1048576.0:0.0} МиБ";
                         Changed();
                     };
                 }
@@ -116,6 +123,7 @@ namespace Lunarion
                         PixelFormats.Bgr32, null, bytes, info.ThumbWidth * 4);
                     cover.Freeze();
                 }
+                if(variant!=null) cover=StyledCover(cover);
                 return () =>
                 {
                     Loaded = true;
@@ -128,7 +136,7 @@ namespace Lunarion
                         var span = TimeSpan.FromSeconds(info.Seconds);
                         Duration = $"{(int)span.TotalMinutes:00}:{span.Seconds:00}";
                     }
-                    Size = $"{length / 1048576.0:0.0} МиБ";
+                    Size = length<104858 ? $"{length / 1024.0:0.0} КиБ" : $"{length / 1048576.0:0.0} МиБ";
                     Changed();
                 };
             }

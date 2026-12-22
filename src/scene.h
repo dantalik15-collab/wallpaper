@@ -25,7 +25,10 @@ public:
     HRESULT draw(double seconds, float x, float y, BYTE* pixels = nullptr, UINT stride = 0);
     bool timeVarying() const;
     bool calendar() const {return look_[Look::Clock] || look_[Look::Date];}
-    bool animated() const { return data_.parallax || look_[Look::Depth]>0 || look_[Look::Cursor] || timeVarying(); }
+    bool animated() const {
+        int depth=(data_.global&1) && look_[Look::Depth]>=0 ? look_[Look::Depth] : data_.parallax;
+        return depth || look_[Look::Cursor] || timeVarying();
+    }
     int fps() const { return data_.fps; }
     std::wstring info() const;
 };

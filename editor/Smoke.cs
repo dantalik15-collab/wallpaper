@@ -70,6 +70,10 @@ namespace Lunarion
             File.WriteAllBytes(Path.Combine(folder,"invalid.lunar"),new byte[24]);
             try { Project.Read(Path.Combine(folder,"invalid.lunar")); throw new Exception("Bad project"); }
             catch (InvalidDataException) { }
+            LoadPath(Path.Combine(Catalog.Samples,"Neon.lunar"));
+            Check(project.Neon && view.Image.PixelWidth==1024,"Procedural background preview resolution");
+            Insert(SceneLayer.Make(6));
+            Seek(.5);
             LoadPath(Path.Combine(folder,"editor.png"));
             Check(project.Layers.Count==0 && project.Width==1440 && project.Height==810,"Image import and crop");
             Insert(SceneLayer.Make(1));

@@ -147,7 +147,7 @@ float4 PS(Vertex input) : SV_Target {
         float wave = sin(y+theta*2+sin(r.x*19+theta)*2)
                    + .52*sin(y*1.73-theta*3+r.x*33);
         float2 offset = float2(.002*sin(y+theta),.005*wave);
-        float3 water = photo.SampleLevel(linearClamp,src+offset,0).rgb;
+        float3 water = media.z>.5 ? sunset(src+offset) : photo.SampleLevel(linearClamp,src+offset,0).rgb;
         return colorize(water + float3(.10,.16,.22)*smoothstep(1.2,1.5,wave),a);
     }
     if (effect == 3) { // fog, drifting along a closed path

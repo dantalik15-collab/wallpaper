@@ -36,7 +36,7 @@ namespace Lunarion
                 var icon = new Border { Width = 35,Height = 27,CornerRadius = new CornerRadius(5),Margin = new Thickness(0,0,9,0) };
                 if (fx==null)
                 {
-                    icon.Background = new ImageBrush(previewPhoto ?? (previewPhoto=project.Thumbnail())) { Stretch=Stretch.UniformToFill };
+                    icon.Background = new ImageBrush(previewPhoto ?? (previewPhoto=project.Neon ? new TransformedBitmap(view.Image.Clone(),new ScaleTransform(.125,.125)) : project.Thumbnail())) { Stretch=Stretch.UniformToFill };
                     icon.Margin = new Thickness(36,0,9,0);
                 }
                 else
