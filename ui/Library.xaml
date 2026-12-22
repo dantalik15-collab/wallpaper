@@ -230,8 +230,16 @@
        <DockPanel>
         <CheckBox x:Name="AutoPreview" DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="16,0,0,0" Click="ChangePreview" AutomationProperties.Name="Автопросмотр"/>
         <StackPanel>
-         <TextBlock Text="Автопросмотр видео и GIF" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+         <TextBlock Text="Автопросмотр видео, сцен и GIF" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
          <TextBlock Style="{StaticResource Small}" Margin="0,6,0,0" Text="Воспроизводить ролик в панели свойств без звука. При сворачивании окна просмотр остановится."/>
+        </StackPanel>
+       </DockPanel>
+       <Border Style="{StaticResource Rule}"/>
+       <DockPanel>
+        <CheckBox x:Name="Idle" DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="16,0,0,0" Click="ChangeIdle" AutomationProperties.Name="Выгружать свёрнутую библиотеку"/>
+        <StackPanel>
+         <TextBlock Text="Выгружать свёрнутую библиотеку" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+         <TextBlock Style="{StaticResource Small}" Margin="0,6,0,0" Text="Через 5 минут окно исчезнет с панели задач. Обои останутся. Щёлкните по значку в трее, чтобы вернуться к выбранному разделу."/>
         </StackPanel>
        </DockPanel>
        <Border Style="{StaticResource Rule}"/>

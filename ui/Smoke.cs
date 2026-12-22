@@ -154,6 +154,12 @@ namespace Lunarion
                     Check(Core.Command(sender, ActionId.Unload), "Restore core setting");
                     Check(!Core.Command(sender, ActionId.Apply, "invalid"), "Reject invalid source");
                     Check(Core.Command(sender, ActionId.Reload), "Reload rules");
+                    OpenSection("Mine");
+                    kind="Сцена"; Search.Text="Сцена"; Rebuild();
+                    SaveView();
+                    OpenSection("All");
+                    RestoreView();
+                    Check(section=="Mine" && selected==scene && Search.Text=="Сцена" && kind=="Сцена","Restore library after idle");
                     OpenSection("Settings");
                     MeasureMinute(this,null);
                     Check(meterTimer.IsEnabled, "Minute sampling started");

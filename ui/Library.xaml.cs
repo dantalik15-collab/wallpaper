@@ -41,11 +41,13 @@ namespace Lunarion
             InitializeComponent();
             Width = Math.Min(Width, SystemParameters.WorkArea.Width * .94);
             Height = Math.Min(Height, SystemParameters.WorkArea.Height * .93);
+            idleTimer.Tick += IdleTick;
             statusTimer.Tick += (s,e) => Sync();
             toastTimer.Tick += (s,e) => { toastTimer.Stop(); Notice.Visibility = Visibility.Collapsed; undoAction = null; };
             previewTimer.Tick += (s,e) => { previewTimer.Stop(); StartMovie(); };
             Loaded += (s,e) =>
             {
+                Idle.IsChecked = !smoke && (Registry.GetValue(PreferencesKey,"UnloadLibrary",0) as int?) == 1;
                 AutoPreview.IsChecked = !smoke && (Registry.GetValue(PreferencesKey,"AutoPreview",0) as int?) == 1;
                 if (!smoke)
                 {
@@ -58,9 +60,10 @@ namespace Lunarion
                 }
                 if (smoke) Sync();
                 OpenSection("All");
+                if (!smoke) RestoreView();
                 if (catalog.Recovered) Notify("Повреждённый список сохранён с расширением .bak");
             };
-            Closed += (s,e) => { closed = true; EndMeter(); statusTimer.Stop(); toastTimer.Stop(); StopMovie(); };
+            Closed += (s,e) => { closed = true; idleTimer.Stop(); EndMeter(); statusTimer.Stop(); toastTimer.Stop(); StopMovie(); };
             Scroller.SizeChanged += (s,e) => LayoutCards();
 
         }
@@ -285,10 +288,11 @@ namespace Lunarion
             try
             {
                 var editor = Process.Start(info);
+                ++editors;
                 editor.OutputDataReceived += (s,line) =>
                 {
                     string saved = line.Data;
-                    if (saved == null) { editor.Dispose(); return; }
+                    if (saved == null) { editor.Dispose(); Dispatcher.BeginInvoke(new Action(() => --editors)); return; }
                     if (!Catalog.ValidPath(saved) || !saved.EndsWith(".lunar",StringComparison.OrdinalIgnoreCase)) return;
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
@@ -585,11 +589,13 @@ namespace Lunarion
         }
         void StateChange(object sender, EventArgs e)
         {
+            idleTimer.Stop();
             Frame.Margin = WindowState == WindowState.Maximized ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
             if (WindowState == WindowState.Minimized)
             {
                 StopMovie();
                 statusTimer.Stop();
+                if (!smoke && Idle.IsChecked==true) idleTimer.Start();
             }
             else if (IsLoaded && !smoke) { statusTimer.Start(); Sync(); LoadVisible(); }
         }
