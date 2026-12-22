@@ -37,8 +37,8 @@ public:
     ~Diagnostics() { cancel(); }
 
     bool active() const { return measuring_; }
-    void start(const Player& player);
-    std::wstring finish(const Player& player);
+    void start(const Player& player, const ULONGLONG* sceneFrames = nullptr);
+    std::wstring finish(const Player& player, const ULONGLONG* sceneFrames = nullptr);
     void cancel();
 
 private:

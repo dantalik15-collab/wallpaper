@@ -145,7 +145,7 @@ std::wstring videoInfo(const wchar_t* path) {
     return text;
 }
 
-void Diagnostics::start(const Player& player) {
+void Diagnostics::start(const Player& player, const ULONGLONG* sceneFrames) {
     cancel();
     memory_ = memoryText(memorySnapshot());
     const auto setupStart = Clock::now();
@@ -159,13 +159,13 @@ void Diagnostics::start(const Player& player) {
     // time from both the frame delta and the clock used to calculate FPS.
     setupMs_ = std::chrono::duration<double, std::milli>(Clock::now() - setupStart).count();
     cpuStart_ = cpuTime();
-    framesStart_ = player.frameStats();
+    framesStart_ = sceneFrames ? FrameStats{*sceneFrames, std::nullopt} : player.frameStats();
     start_ = Clock::now();
     measuring_ = true;
 }
 
-std::wstring Diagnostics::finish(const Player& player) {
-    const auto frames = player.frameStats();
+std::wstring Diagnostics::finish(const Player& player, const ULONGLONG* sceneFrames) {
+    const auto frames = sceneFrames ? FrameStats{*sceneFrames, std::nullopt} : player.frameStats();
     const double elapsed = std::chrono::duration<double>(Clock::now() - start_).count();
     const auto cpu = cpuTime();
     const auto threads = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);

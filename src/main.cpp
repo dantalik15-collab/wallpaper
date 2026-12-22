@@ -3,6 +3,7 @@
 #include "player.h"
 #include "playlist.h"
 #include "picture.h"
+#include "scene.h"
 #include "policy.h"
 #include "settings.h"
 
@@ -29,15 +30,15 @@ constexpr UINT_PTR animationTimer = 3;
 constexpr wchar_t controllerClass[] = L"Lunarion.Controller";
 enum Command : UINT { choose = 1, pauseToggle, stop, exitApp, unloadToggle, startupToggle, report, library, stopPlaylist };
 
-std::wstring libraryExe() {
+std::wstring libraryExe(bool editor = false) {
     std::wstring path(32768, L'\0');
     const auto count = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
     if (!count || count >= path.size()) return {};
     path.resize(count);
-    return path.substr(0, path.find_last_of(L"\\") + 1) + L"Lunarion.exe";
+    return path.substr(0, path.find_last_of(L"\\") + 1) + (editor ? L"Lunarion.Editor.exe" : L"Lunarion.exe");
 }
 
-bool libraryWindow(HWND sender) {
+bool libraryWindow(HWND sender, bool apply) {
     DWORD pid{};
     if (!sender || !GetWindowThreadProcessId(sender, &pid)) return false;
     HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
@@ -48,7 +49,7 @@ bool libraryWindow(HWND sender) {
     CloseHandle(process);
     if (!ok) return false;
     path.resize(count);
-    return !_wcsicmp(path.c_str(), libraryExe().c_str());
+    return !_wcsicmp(path.c_str(), libraryExe().c_str()) || (apply && !_wcsicmp(path.c_str(), libraryExe(true).c_str()));
 }
 
 void error(HWND owner, const wchar_t* text, HRESULT code = S_OK) {
@@ -90,7 +91,7 @@ HRESULT pickVideo(HWND owner, std::wstring& path) {
     Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
     HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
     if (FAILED(hr)) return hr;
-    const COMDLG_FILTERSPEC filter{L"Обои", L"*.mp4;*.mov;*.m4v;*.wmv;*.webm;*.mkv;*.avi;*.png;*.jpg;*.jpeg;*.webp;*.gif"};
+    const COMDLG_FILTERSPEC filter{L"Обои", L"*.mp4;*.mov;*.m4v;*.wmv;*.webm;*.mkv;*.avi;*.png;*.jpg;*.jpeg;*.webp;*.gif;*.lunar"};
     dialog->SetTitle(L"Lunarion — выбрать обои");
     dialog->SetOptions(FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
     dialog->SetFileTypes(1, &filter);
@@ -115,6 +116,62 @@ class App {
     Desktop desktop_;
     Player player_;
     Picture picture_;
+    std::unique_ptr<Scene> scene_;
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point lastFrame_{}, nextFrame_{};
+    double sceneTime_{};
+    ULONGLONG sceneFrames_{};
+    float mouseX_{}, mouseY_{};
+    HANDLE wake_{};
+
+    void drawScene() {
+        auto now = Clock::now();
+        if (!paused_) sceneTime_ += std::chrono::duration<double>(now-lastFrame_).count();
+        lastFrame_ = now;
+        POINT cursor{};
+        if (GetCursorPos(&cursor)) {
+            const float smooth = 1.f - std::exp(-10.f / scene_->fps());
+            mouseX_ += (2.f*cursor.x/GetSystemMetrics(SM_CXSCREEN)-1-mouseX_)*smooth;
+            mouseY_ += (2.f*cursor.y/GetSystemMetrics(SM_CYSCREEN)-1-mouseY_)*smooth;
+        }
+        if (FAILED(scene_->draw(sceneTime_,mouseX_,mouseY_))) {
+            clearSurface(); // Device or shell lost. The heartbeat reattaches.
+            if (++retries_ >= 3) fail(L"Не удалось вывести сцену Direct3D.");
+            return;
+        }
+        ++sceneFrames_;
+        retries_ = 0;
+        const auto step = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0/scene_->fps()));
+        nextFrame_ += step;
+        if (nextFrame_ <= now) nextFrame_ = now + step;
+    }
+
+    // Wait on messages and a one-shot timer. No frame timer while paused or static.
+    void pump() {
+        MSG msg{};
+        for (;;) {
+            while (PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)) {
+                if (msg.message == WM_QUIT) return;
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            DWORD count = 0;
+            DWORD timeout = INFINITE;
+            if (scene_ && ready_ && !paused_ && scene_->animated()) {
+                auto now = Clock::now();
+                if (now >= nextFrame_) {
+                    drawScene();
+                    continue;
+                }
+                const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(nextFrame_-now).count();
+                LARGE_INTEGER due{};
+                due.QuadPart = -(ns/100+1);
+                if (wake_ && SetWaitableTimer(wake_,&due,0,nullptr,nullptr,FALSE)) count = 1;
+                else timeout = static_cast<DWORD>(ns/1000000+1);
+            }
+            MsgWaitForMultipleObjectsEx(count,&wake_,timeout,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+        }
+    }
     PauseState pause_;
     FullscreenPolicy fullscreen_;
     Diagnostics diagnostics_;
@@ -196,6 +253,8 @@ class App {
         fullscreen_.releaseAt = 0;
         deadline_ = 0;
         KillTimer(owner_, animationTimer);
+        scene_.reset();
+        if (wake_) { CloseHandle(wake_); wake_ = nullptr; }
         picture_.close();
         player_.close();
         desktop_.detach();
@@ -231,7 +290,10 @@ class App {
             cancelReport(); // Do not label a mixed interval as playback or pause.
             const bool requested = pause_.paused();
             HRESULT hr = S_OK;
-            if (picture_.active()) {
+            if (scene_) {
+                lastFrame_ = nextFrame_ = Clock::now();
+                if (requested && wake_) CancelWaitableTimer(wake_);
+            } else if (picture_.active()) {
                 KillTimer(owner_, animationTimer);
                 if (!requested && picture_.delay()) SetTimer(owner_, animationTimer, picture_.delay(), nullptr);
             } else hr = player_.pause(requested);
@@ -269,7 +331,23 @@ class App {
             return;
         }
         SetWindowLongPtrW(desktop_.window(), GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
-        if (isPicture(path_)) {
+        if (isScene(path_)) {
+            auto next = std::make_unique<Scene>();
+            auto hr = next->open(desktop_.window(),path_);
+            if (FAILED(hr)) {
+                fail(L"Не удалось открыть сцену. Проверьте файл .lunar и поддержку Direct3D 11.",hr);
+                return;
+            }
+            scene_ = std::move(next);
+            wake_ = CreateWaitableTimerExW(nullptr,nullptr,0x2 /* high resolution */,TIMER_ALL_ACCESS);
+            sceneTime_ = resumeAt_;
+            resumeAt_ = 0;
+            sceneFrames_ = 0;
+            mouseX_ = mouseY_ = 0;
+            lastFrame_ = nextFrame_ = Clock::now();
+            markReady();
+            drawScene();
+        } else if (isPicture(path_)) {
             const auto hr = picture_.open(path_);
             if (FAILED(hr)) {
                 fail(L"Не удалось открыть изображение. Для WebP может потребоваться расширение Windows.", hr);
@@ -327,7 +405,7 @@ class App {
 
     void startReport() {
         if (!ready_ || diagnostics_.active()) return;
-        diagnostics_.start(player_);
+        diagnostics_.start(player_,scene_ ? &sceneFrames_ : nullptr);
         if (!SetTimer(owner_, reportTimer, 3000, nullptr)) {
             diagnostics_.cancel();
             error(owner_, L"Не удалось запустить замер.");
@@ -337,9 +415,9 @@ class App {
     void showReport() {
         KillTimer(owner_, reportTimer);
         if (!ready_ || !diagnostics_.active()) return;
-        const auto numbers = diagnostics_.finish(player_);
-        const auto mode = picture_.active() ? L"GDI+" : player_.gpuRequested() ? L"Direct3D 11 / DXGI" : L"Выбор Windows";
-        const auto message = (picture_.active() ? picture_.info() : videoInfo(path_.c_str())) + L"\n" + status() + L" · " + mode +
+        const auto numbers = diagnostics_.finish(player_,scene_ ? &sceneFrames_ : nullptr);
+        const auto mode = scene_ ? L"Direct3D 11" : picture_.active() ? L"GDI+" : player_.gpuRequested() ? L"Direct3D 11 / DXGI" : L"Выбор Windows";
+        const auto message = (scene_ ? scene_->info() : picture_.active() ? picture_.info() : videoInfo(path_.c_str())) + L"\n" + status() + L" · " + mode +
             L"\n\n" + numbers + L"\nВыгрузок с момента выбора видео — " +
             std::to_wstring(unloads_) + unloadReport_.summary() + L"\n\nCtrl+C — скопировать отчёт";
         MessageBoxW(owner_, message.c_str(), L"Lunarion 0.3.0 · Диагностика", MB_OK | MB_ICONINFORMATION);
@@ -434,7 +512,7 @@ class App {
 
     void markReady() {
         deadline_ = 0;
-        retries_ = 0;
+        if (!scene_) retries_ = 0;
         ready_ = true;
         if (resumeAt_ > 0 && std::isfinite(resumeAt_)) {
             // A driver can reject a seek. In that case, play from the start.
@@ -480,7 +558,7 @@ class App {
                 const auto action = fullscreen_.update(pause_, foreground, now);
                 if (action == Transition::release) {
                     ++unloads_;
-                    resumeAt_ = player_.position();
+                    resumeAt_ = scene_ ? sceneTime_ : player_.position();
                     const auto before = memorySnapshot();
                     clearSurface();
                     unloadReport_.begin(before, GetTickCount64());
@@ -505,7 +583,7 @@ class App {
     // Read-only state query and a bounded set of UI actions. All mutations
     // use the same window thread and handlers as the tray.
     LRESULT libraryAction(HWND sender, const COPYDATASTRUCT* data) {
-        if (!data || picking_ || !libraryWindow(sender)) return FALSE;
+        if (!data || picking_ || !libraryWindow(sender, data->dwData == 1)) return FALSE;
         if (data->dwData == 8) {
             if (!data->lpData || !data->cbData || data->cbData > 524288 || data->cbData % sizeof(wchar_t))
                 return FALSE;
@@ -626,7 +704,7 @@ class App {
                 app->picture_.draw(dc, bounds);
             }
             EndPaint(window, &paint);
-            if (app && app->ready_ && !app->picture_.active()) app->player_.repaint();
+            if (app && app->ready_ && !app->scene_ && !app->picture_.active()) app->player_.repaint();
             return 0;
         }
         return DefWindowProcW(window, msg, w, l);
@@ -682,11 +760,7 @@ public:
         else if (!savedVideo_.empty()) select(savedVideo_, true);
         if (!input && !atLogin) PostMessageW(owner_, chooseMessage, 0, 0);
 
-        MSG msg{};
-        while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
+        pump();
         return 0;
     }
 };

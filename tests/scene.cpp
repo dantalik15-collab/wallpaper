@@ -1,0 +1,76 @@
+#include "scene_data.h"
+#include <cstdio>
+#include <cstdlib>
+#ifdef _WIN32
+#include "scene.h"
+#include <objbase.h>
+#include <fstream>
+#endif
+
+using namespace lunarion;
+using Buffer = std::vector<unsigned char>;
+static void put(Buffer& b, int v) {
+    for (int i=0; i<4; ++i) b.push_back(static_cast<unsigned char>(v >> (i*8)));
+}
+static Buffer config(int type, int mask) {
+    Buffer b;
+    for (int v : {60,15,35,1,type,1,80,100,80,0,2,2500,10,7500,90}) put(b,v);
+    b.resize(b.size()+512*288,static_cast<unsigned char>(mask));
+    return b;
+}
+#define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"Scene check failed: %s\n",#x); return 1; } } while(false)
+int main() {
+    SceneData data;
+    Bytes masks;
+    auto b = config(1,255);
+    CHECK(data.parse(b,masks) && masks.size()==512*288);
+    const auto& l = data.layers[0];
+    CHECK(std::abs(l.intensity(.75f)-.9f)<.001f && std::abs(l.intensity(.5f)-.5f)<.001f);
+    CHECK(std::abs(l.intensity(0)-l.intensity(1))<.001f);
+    for (size_t i=0; i<66; ++i) CHECK(!data.parse(Bytes(b).first(i),masks));
+    for (int index : {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14}) {
+        auto bad = b;
+        bad[index*4+3]=0x70;
+        CHECK(!data.parse(bad,masks));
+    }
+    b.push_back(0);
+    CHECK(!data.parse(b,masks));
+    std::puts("Scene parser, bounds and cyclic interpolation OK");
+#ifdef _WIN32
+    CHECK(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)));
+    const int w=320,h=180;
+    Buffer photo(w*h*4);
+    for (int i=0; i<w*h; ++i) photo[i*4+2]=static_cast<BYTE>((i/w)*3);
+    Scene scene;
+    CHECK(SUCCEEDED(scene.init(nullptr,w,h,photo,w,h)));
+    Buffer base(photo.size()),a(photo.size()),c(photo.size());
+    CHECK(SUCCEEDED(scene.update(config(1,0))));
+    CHECK(SUCCEEDED(scene.draw(1,0,0,base.data(),w*4)));
+    for (int effect=1; effect<=6; ++effect) {
+        CHECK(SUCCEEDED(scene.update(config(effect,255))));
+        CHECK(SUCCEEDED(scene.draw(1,0,0,a.data(),w*4)) && a!=base);
+        CHECK(SUCCEEDED(scene.draw(1.83,0,0,c.data(),w*4)) && c!=a);
+        CHECK(SUCCEEDED(scene.draw(16,0,0,c.data(),w*4)) && c==a);
+        CHECK(SUCCEEDED(scene.draw(1,1,1,c.data(),w*4)) && c!=a);
+        CHECK(SUCCEEDED(scene.update(config(effect,0))));
+        CHECK(SUCCEEDED(scene.draw(1,0,0,c.data(),w*4)) && c==base);
+    }
+    Buffer file{'L','U','N','A','R','0','0','1'};
+    put(file,w); put(file,h);
+    file.insert(file.end(),photo.begin(),photo.end());
+    b=config(6,255);
+    file.insert(file.end(),b.begin(),b.end());
+    std::ofstream("sample.lunar",std::ios::binary).write(reinterpret_cast<char*>(file.data()),file.size());
+    auto window=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,w,h,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    CHECK(window);
+    {
+        Scene display;
+        CHECK(SUCCEEDED(display.open(window,L"sample.lunar")));
+        CHECK(SUCCEEDED(display.draw(.5,0,0)));
+    }
+    DestroyWindow(window);
+    DeleteFileW(L"sample.lunar");
+    CoUninitialize();
+    std::puts("D3D11 six effects, loop, masks, parallax and DXGI presentation OK");
+#endif
+}
