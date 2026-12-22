@@ -79,7 +79,7 @@ namespace Lunarion
         void FilterItems(object sender, RoutedEventArgs e)
         {
             var menu = new Choices(Filter);
-            foreach (var type in new[] { null, "Видео", "Изображение", "GIF" })
+            foreach (var type in new[] { null, "Видео", "Изображение", "GIF", "Сцена" })
                 menu.Add((type == kind ? "✓  " : "") + (type ?? "Все типы"), () =>
                 {
                     kind = type; ApplyFilterStyle(); Scroller.ScrollToTop(); Rebuild();
@@ -212,6 +212,8 @@ namespace Lunarion
             var item = tile.Item;
             var menu = new Choices(tile, true);
             menu.Add("Применить", () => { SelectItem(item, false); Apply(this,null); });
+            if (item.IsStill || item.IsScene)
+                menu.Add(item.IsStill ? "Оживить изображение" : "Редактировать сцену", () => { SelectItem(item,false); Editor(this,null); });
             menu.Add("На весь экран", () => { SelectItem(item, false); FullPreview(this,null); });
             menu.Add(item.Favorite ? "Убрать из избранного" : "В избранное", () => Favorite(item));
             menu.Add("В коллекцию или плейлист…", () => GroupMenu(tile,item));

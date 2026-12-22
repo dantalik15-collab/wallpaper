@@ -23,7 +23,7 @@ namespace Lunarion
         readonly DispatcherTimer previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         readonly List<Tile> cards = new List<Tile>();
         Entry selected;
-        GifPreview animation;
+        IDisposable animation;
         string section = "All";
         bool alphabetical, drawer = true, playing, decoding, closed;
         int columns = 1;
@@ -95,6 +95,7 @@ namespace Lunarion
             NavWidth.Width = new GridLength(compact ? 69 : 200);
             foreach (var b in Navigation.Children.OfType<Button>().Append(Preferences))
             {
+                b.Height = Frame.ActualHeight < 530 ? 36 : 43;
                 var label = ((StackPanel)b.Content).Children[1];
                 label.Visibility = ShowIf(!compact);
                 b.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
@@ -224,6 +225,8 @@ namespace Lunarion
             Adapt();
             if (entry == null) return;
             UpdateFavorite();
+            EditScene.Visibility = ShowIf(entry.IsStill || entry.IsScene);
+            EditScene.Content = entry.IsScene ? "Редактировать сцену" : "Оживить изображение";
             PreviewButton.Visibility = ShowIf(!entry.IsStill);
             RemoveButton.Visibility = ShowIf(!entry.Bundled);
             LoadVisible();
@@ -268,6 +271,37 @@ namespace Lunarion
             Rebuild();
         }
         void Clear(object sender, RoutedEventArgs e) { Search.Clear(); Search.Focus(); }
+        void Editor(object sender, RoutedEventArgs e)
+        {
+            StopMovie();
+            var item = selected;
+            var file = item != null && (item.IsScene || item.IsStill) ? item.FullPath : null;
+            var info = new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Lunarion.Editor.exe"))
+            {
+                UseShellExecute = false, RedirectStandardOutput = true,
+                StandardOutputEncoding = System.Text.Encoding.UTF8,
+                Arguments = file == null ? "" : "\"" + file + "\""
+            };
+            try
+            {
+                var editor = Process.Start(info);
+                editor.OutputDataReceived += (s,line) =>
+                {
+                    string saved = line.Data;
+                    if (saved == null) { editor.Dispose(); return; }
+                    if (!Catalog.ValidPath(saved) || !saved.EndsWith(".lunar",StringComparison.OrdinalIgnoreCase)) return;
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (closed || !File.Exists(saved)) return;
+                        catalog.Find(saved)?.ForgetCover();
+                        ImportPaths(new[] { saved });
+                    }));
+                };
+                editor.BeginOutputReadLine();
+            }
+            catch (Exception ex) { Notify("Не удалось открыть редактор. " + ex.Message); }
+        }
+
         void Import(object sender, RoutedEventArgs e)
         {
             var picker = new OpenFileDialog { Title = "Добавить обои", Multiselect = true, Filter = "Обои|" + Catalog.Extensions };
@@ -451,7 +485,12 @@ namespace Lunarion
             if (selected == null || closed || !drawer || section == "Settings" || WindowState == WindowState.Minimized) return;
             if (!File.Exists(selected.FullPath)) { Notify("Файл недоступен."); return; }
             playing = true;
-            if (selected.IsGif)
+            if (selected.IsScene)
+            {
+                try { animation = new ScenePreview(GifFrame,selected.FullPath,384); }
+                catch { StopMovie(); Notify("Не удалось открыть сцену."); return; }
+            }
+            else if (selected.IsGif)
             {
                 try { animation = new GifPreview(GifFrame, selected.FullPath); }
                 catch { StopMovie(); Notify("Не удалось открыть GIF."); return; }
@@ -493,17 +532,18 @@ namespace Lunarion
                 if (view.IsVisible && !view.IsActive) view.Close();
             }));
             var entry = selected;
-            GifPreview fullGif = null;
+            IDisposable fullGif = null;
             view.Closed += (s,k) => { fullGif?.Dispose(); player.Close(); };
             player.MediaEnded += (s,k) => { player.Position = TimeSpan.Zero; player.Play(); };
             player.MediaFailed += (s,k) => { if (view.IsVisible) view.Close(); Notify("Предпросмотр недоступен."); };
-            if (entry.IsStill || entry.IsGif)
+            if (entry.IsStill || entry.IsGif || entry.IsScene)
             {
                 var image = new Image { Stretch = Stretch.Uniform };
                 view.Content = image;
                 try
                 {
-                    if (entry.IsGif) fullGif = new GifPreview(image, entry.FullPath);
+                    if (entry.IsScene) fullGif = new ScenePreview(image,entry.FullPath,1280);
+                    else if (entry.IsGif) fullGif = new GifPreview(image, entry.FullPath);
                     else image.Source = Entry.LoadStill(entry.FullPath, 0, out _, out _);
                 }
                 catch { Notify("Не удалось открыть изображение."); return; }

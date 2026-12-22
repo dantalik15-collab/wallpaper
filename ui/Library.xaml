@@ -57,6 +57,9 @@
       <Button Style="{StaticResource Nav}" Click="Navigate" Tag="History" ToolTip="История">
        <StackPanel Orientation="Horizontal"><Path Data="M3,11 A9,9 0 1 1 5,18 M2,4 V11 H8 M12,6 V12 L16,15"/><TextBlock Style="{StaticResource Label}" Text="История"/></StackPanel>
       </Button>
+      <Button Style="{StaticResource Nav}" Click="Editor" Tag="Editor" ToolTip="Редактор">
+       <StackPanel Orientation="Horizontal"><Path Stroke="{StaticResource Lav}" Data="M3,21 L5,15 L17,3 L21,7 L9,19 Z M14,6 L18,10 M3,6 H9 M6,3 V9 M15,19 H21 M18,16 V22"/><TextBlock Style="{StaticResource Label}" Text="Редактор" Foreground="{StaticResource Lav}"/></StackPanel>
+      </Button>
      </StackPanel>
      <Button x:Name="Preferences" Style="{StaticResource Nav}" DockPanel.Dock="Bottom" Click="Navigate" Tag="Settings" ToolTip="Настройки">
       <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Sliders}"/><TextBlock Style="{StaticResource Label}" Text="Настройки"/></StackPanel>
@@ -178,6 +181,7 @@
          </StackPanel>
         </Grid>
         <Border Style="{StaticResource Rule}"/>
+        <Button x:Name="EditScene" Visibility="Collapsed" Style="{StaticResource Field}" Click="Editor" Margin="0,0,0,8"/>
         <Button Style="{StaticResource Field}" Click="ToggleFavorite">
          <StackPanel Orientation="Horizontal"><Path x:Name="DetailHeart" Data="{StaticResource Heart}"/><TextBlock x:Name="FavoriteText" Margin="10,0,0,0"/></StackPanel>
         </Button>
@@ -288,7 +292,7 @@
        </StackPanel>
       </DockPanel>
      </Border>
-     <TextBlock Text="Lunarion   ·   0.3.0   ·   Windows x64" Style="{StaticResource Small}" Margin="0,25,0,0"/>
+     <TextBlock Text="Lunarion   ·   0.4.0   ·   Windows x64" Style="{StaticResource Small}" Margin="0,25,0,0"/>
     </StackPanel>
    </ScrollViewer>
    <Border Grid.Column="1" x:Name="Notice" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="20,0,20,80"

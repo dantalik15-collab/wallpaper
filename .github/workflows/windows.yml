@@ -37,6 +37,8 @@ jobs:
             artifacts/Lunarion/Lunarion.exe
             artifacts/Lunarion/Lunarion.exe.config
             artifacts/Lunarion/Lunarion.Media.dll
+            artifacts/Lunarion/Lunarion.Editor.exe
+            artifacts/Lunarion/Lunarion.Editor.exe.config
             artifacts/Lunarion/Samples/*.mp4
             artifacts/Lunarion/quickstart.md
             artifacts/Lunarion/Lunarion-Test.mp4

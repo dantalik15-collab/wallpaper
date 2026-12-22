@@ -132,6 +132,16 @@ namespace Lunarion
                 var photo = selected;
                 for (int i = 0; !photo.Loaded && i < 100; ++i) await Task.Delay(50);
                 Check(photo.IsStill && photo.Cover != null && photo.Resolution == "1024 × 640", "Image thumbnail");
+                var scenePath = Path.Combine(directory,"Сцена.lunar");
+                ImportPaths(new[] {scenePath});
+                var scene = selected;
+                for (int i=0; !scene.Loaded && i<100; ++i) await Task.Delay(50);
+                Check(scene.IsScene && scene.Cover!=null && scene.Rate.StartsWith("60"),"Editor scene imported");
+                StartMovie();
+                await Task.Delay(250);
+                Check(playing && GifFrame.Source!=null,"Editor scene preview");
+                StopMovie();
+                Check(GifFrame.Source==null,"Editor scene released");
                 if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
                 {
                     var sender = new WindowInteropHelper(this).Handle;
