@@ -18,7 +18,8 @@ namespace Lunarion
         [DataMember] public bool Favorite { get; set; }
         [DataMember] public bool Bundled { get; set; }
         public string FullPath => Bundled ? Path.Combine(Catalog.Samples, FileName) : FileName;
-        public string Title => Bundled && Catalog.Titles.TryGetValue(FileName, out var name)
+        [DataMember(EmitDefaultValue = false)] public string Alias { get; set; }
+        public string Title => !string.IsNullOrWhiteSpace(Alias) ? Alias : Bundled && Catalog.Titles.TryGetValue(FileName, out var name)
             ? name : Path.GetFileNameWithoutExtension(FileName);
         public string Origin => Bundled ? "Коллекция Lunarion" : "Мои обои";
         public string Format => Path.GetExtension(FileName).TrimStart('.').ToUpperInvariant();
@@ -128,6 +129,28 @@ namespace Lunarion
         public void ForgetCover() { Cover = null; Loaded = false; Changed(); }
     }
 
+    [DataContract]
+    sealed class Shelf
+    {
+        [DataMember] public string Name;
+        [DataMember] public bool Playlist;
+        [DataMember] public int Seconds = 60;
+        [DataMember] public List<string> Files = new List<string>();
+        public IEnumerable<Entry> Entries(Catalog catalog)
+        {
+            foreach (var file in Files)
+            {
+                var item = catalog.Items.FirstOrDefault(e => string.Equals(e.FileName, file, StringComparison.OrdinalIgnoreCase));
+                if (item != null) yield return item;
+            }
+        }
+    }
+    [DataContract]
+    sealed class LibraryData
+    {
+        [DataMember] public List<Entry> Items;
+        [DataMember] public List<Shelf> Shelves;
+    }
     sealed class Catalog
     {
         public static readonly string Samples = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Samples");
@@ -139,7 +162,8 @@ namespace Lunarion
             ["Temple.mp4"] = "Осенний храм"
         };
         readonly string file;
-        readonly DataContractJsonSerializer json = new DataContractJsonSerializer(typeof(List<Entry>));
+        readonly DataContractJsonSerializer json = new DataContractJsonSerializer(typeof(LibraryData));
+        public readonly List<Shelf> Shelves = new List<Shelf>();
         public readonly List<Entry> Items = new List<Entry>();
         public bool Recovered { get; private set; }
 
@@ -153,8 +177,15 @@ namespace Lunarion
                 {
                     using (var stream = File.OpenRead(file))
                     {
-                        var saved = (List<Entry>)json.ReadObject(stream);
-                        foreach (var entry in saved)
+                        var legacy = stream.ReadByte() == '[';
+                        stream.Position = 0;
+                        var data = legacy
+                            ? new LibraryData { Items = (List<Entry>)new DataContractJsonSerializer(typeof(List<Entry>)).ReadObject(stream) }
+                            : (LibraryData)json.ReadObject(stream);
+                        if (data?.Items == null) throw new SerializationException();
+                        if (data.Shelves != null)
+                            Shelves.AddRange(data.Shelves.Where(s => s?.Files != null && !string.IsNullOrWhiteSpace(s.Name)));
+                        foreach (var entry in data.Items)
                         {
                             if (entry?.FileName == null || (entry.Bundled && !Titles.ContainsKey(entry.FileName))) continue;
                             if (ValidPath(entry.FullPath) && Find(entry.FullPath) == null) Items.Add(entry);
@@ -167,6 +198,7 @@ namespace Lunarion
                     File.Move(file, file + "." + DateTime.UtcNow.Ticks + ".bak");
                     Recovered = true;
                     Items.Clear();
+                    Shelves.Clear();
                 }
             }
             foreach (var name in Titles.Keys)
@@ -198,7 +230,7 @@ namespace Lunarion
         public void Save()
         {
             var temp = file + ".tmp";
-            using (var stream = File.Create(temp)) json.WriteObject(stream, Items);
+            using (var stream = File.Create(temp)) json.WriteObject(stream, new LibraryData { Items = Items, Shelves = Shelves });
             if (File.Exists(file)) File.Replace(temp, file, null);
             else File.Move(temp, file);
         }

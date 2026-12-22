@@ -157,7 +157,9 @@ namespace Lunarion
         void OpenSection(string value)
         {
             StopMovie();
+            if (section != value) kind = null;
             section = value;
+            UpdateShelf();
             var settings = value == "Settings";
             Body.Visibility = ShowIf(!settings);
             Options.Visibility = ShowIf(settings);
@@ -170,6 +172,7 @@ namespace Lunarion
             }
             if (settings) { Sync(); return; }
             Search.Clear();
+            ApplyFilterStyle();
             Scroller.ScrollToTop();
             Rebuild();
         }
@@ -177,7 +180,8 @@ namespace Lunarion
         void Rebuild()
         {
             string query = Search.Text.Trim();
-            IEnumerable<Entry> list = catalog.Items.Where(x => x.Title.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0);
+            IEnumerable<Entry> list = Source().Where(x => (kind == null || x.Kind == kind)
+                && x.Title.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0);
             if (section == "Favorites") list = list.Where(x => x.Favorite);
             if (section == "Mine") list = list.Where(x => !x.Bundled);
             if (section == "BuiltIn") list = list.Where(x => x.Bundled);
@@ -190,11 +194,15 @@ namespace Lunarion
                 tile.Pick.Click += (s,e) => SelectItem(item, true);
                 tile.Pick.MouseDoubleClick += (s,e) => { SelectItem(item, true); Apply(s,e); };
                 tile.Like.Click += (s,e) => Favorite(item);
+                tile.PreviewMouseRightButtonUp += (s,e) => { e.Handled = true; TileMenu(tile); };
+                tile.PreviewKeyDown += (s,e) => { if (e.Key == Key.Apps) TileMenu(tile); };
                 cards.Add(tile);
                 Tiles.Children.Add(tile);
             }
             Empty.Visibility = ShowIf(cards.Count == 0);
-            EmptyText.Text = query.Length > 0 ? "По запросу ничего не найдено" : section == "Favorites"
+            EmptyText.Text = query.Length > 0 || kind != null ? "Нет подходящих обоев" : InShelf
+                ? (currentShelf == null ? "Нажмите +, чтобы создать первый список" : "Добавьте обои через правую кнопку мыши в библиотеке")
+                : section == "History" ? "Здесь появятся установленные обои" : section == "Favorites"
                 ? "Нажмите на сердечко на карточке обоев" : "Перетащите сюда файлы или нажмите «Добавить»";
             var pick = cards.Any(x => x.Item == selected) ? selected : cards.FirstOrDefault()?.Item;
             foreach (var card in cards) card.Highlight(card.Item == pick);
@@ -254,7 +262,7 @@ namespace Lunarion
         void SortItems(object sender, RoutedEventArgs e)
         {
             alphabetical = !alphabetical;
-            SortText.Text = alphabetical ? "По названию" : "По добавлению";
+            SortText.Text = alphabetical ? "По названию" : "По умолчанию";
             Sort.ToolTip = SortText.Text;
             Sort.Background = alphabetical ? Selection : (Brush)FindResource("Panel");
             Rebuild();
@@ -285,6 +293,7 @@ namespace Lunarion
             }
             if (first == null) { Notify("Выберите локальное изображение или видео."); return; }
             selected = first;
+            kind = null;
             drawer = true;
             OpenSection("All");
             cards.First(x => x.Item == first).BringIntoView();
@@ -297,11 +306,17 @@ namespace Lunarion
             if (entry == null || entry.Bundled) return;
             if (entry.FullPath == active) { Notify("Сначала верните фон Windows или примените другие обои."); return; }
             int index = catalog.Items.IndexOf(entry);
+            var links = catalog.Shelves.Where(x => x.Files.Contains(entry.FileName))
+                .ToDictionary(x => x, x => x.Files.IndexOf(entry.FileName));
+            foreach (var group in links.Keys) group.Files.Remove(entry.FileName);
             catalog.Items.Remove(entry);
             Rebuild();
             if (Save()) Notify("Обои убраны из библиотеки", () =>
             {
                 if (catalog.Find(entry.FullPath) == null) catalog.Items.Insert(Math.Min(index, catalog.Items.Count), entry);
+                foreach (var pair in links)
+                    if (!pair.Key.Files.Contains(entry.FileName))
+                        pair.Key.Files.Insert(Math.Min(pair.Value, pair.Key.Files.Count), entry.FileName);
                 Save(); Rebuild();
             });
         }
@@ -330,11 +345,13 @@ namespace Lunarion
                     if (section != "Settings") Rebuild();
                 }
             }
+            if (section == "History" && history != Recent()) Rebuild();
+            RunList.Content = status.HasFlag(Status.Cycling) ? "Остановить" : "Запустить";
             ActiveName.Text = active == null ? (video ? "Загрузка…" : "Фон Windows")
                 : catalog.Find(active)?.Title ?? Path.GetFileNameWithoutExtension(active);
             EngineState.Text = !connected ? "Нет связи с ядром" : status.HasFlag(Status.Failed) ? "Ошибка воспроизведения"
                 : !video ? "Обои отключены" : released ? "Плеер выгружен" : paused ? "Пауза вручную"
-                : status.HasFlag(Status.Paused) ? "Автопауза" : ready ? "Воспроизведение" : "Подготовка видео";
+                : status.HasFlag(Status.Battery) ? "Пауза · батарея" : status.HasFlag(Status.Paused) ? "Автопауза" : ready ? (status.HasFlag(Status.Cycling) ? "Плейлист" : "Воспроизведение") : "Подготовка видео";
             EngineState.Foreground = ready && !status.HasFlag(Status.Paused)
                 ? Brushes.MediumAquamarine : (Brush)FindResource("Muted");
             PauseButton.IsEnabled = video && !released;
@@ -395,7 +412,7 @@ namespace Lunarion
         {
             var entry = catalog.Find(active);
             if (entry == null) return;
-            selected = entry; drawer = true;
+            selected = entry; kind = null; drawer = true;
             OpenSection("All");
             cards.First(x => x.Item == entry).BringIntoView();
         }

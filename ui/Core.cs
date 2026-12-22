@@ -8,8 +8,8 @@ namespace Lunarion
 {
     [Flags]
     enum Status { Connected = 512, Video = 1, Ready = 2, Manual = 4, Paused = 8, Released = 16,
-                  Unload = 32, Failed = 64, Measuring = 128 }
-    enum ActionId { Apply = 1, Pause, Stop, Unload, Startup, Report }
+                  Unload = 32, Failed = 64, Measuring = 128, Cycling = 1024, Battery = 2048 }
+    enum ActionId { Apply = 1, Pause, Stop, Unload, Startup, Report, Reload, Playlist, StopPlaylist }
 
     static class Core
     {

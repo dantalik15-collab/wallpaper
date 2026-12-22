@@ -89,6 +89,31 @@ namespace Lunarion
                 Check(cards.Count == 9 && File.Exists(test), "Remove without deleting video");
                 UndoClick(this, null);
                 Check(cards.Count == 10, "Undo");
+                var group = new Shelf { Name = "Ночь", Playlist = true, Seconds = 15 };
+                catalog.Shelves.Add(group);
+                Link(group,catalog.Items[1]);
+                Link(group,catalog.Items[2]);
+                OpenSection("Playlists");
+                Check(cards.Count == 2 && RunList.IsVisible, "Playlist membership");
+                MoveEntry(cards[0].Item,1);
+                selected.Alias = "Тестовое имя";
+                Save();
+                var saved = new Catalog(directory);
+                Check(saved.Shelves.Single().Entries(saved).Last().Title == "Тестовое имя", "Rename and playlist order persisted");
+                Link(group,selected);
+                Check(cards.Count == 1, "Remove from playlist");
+                OpenSection("All");
+                kind = "Изображение";
+                Rebuild();
+                Check(cards.Count == 0, "Still image filter");
+                kind = null;
+                Rebuild();
+                var actions = new Choices(cards[0]);
+                actions.Add("Команда", () => {});
+                actions.IsOpen = true;
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Check(actions.IsVisible, "Context menu");
+                actions.IsOpen = false;
                 if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
                 {
                     var sender = new WindowInteropHelper(this).Handle;

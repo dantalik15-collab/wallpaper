@@ -48,6 +48,15 @@
       <Button Style="{StaticResource Nav}" Click="Navigate" Tag="BuiltIn" ToolTip="Коллекция Lunarion">
        <StackPanel Orientation="Horizontal"><Path Data="M12,2 L22,7 L12,12 L2,7 Z M2,12 L12,17 L22,12 M2,17 L12,22 L22,17"/><TextBlock Style="{StaticResource Label}" Text="Встроенные"/></StackPanel>
       </Button>
+      <Button Style="{StaticResource Nav}" Click="Navigate" Tag="Collections" ToolTip="Коллекции">
+       <StackPanel Orientation="Horizontal"><Path Data="M2,7 H22 V21 H2 Z M5,3 H19"/><TextBlock Style="{StaticResource Label}" Text="Коллекции"/></StackPanel>
+      </Button>
+      <Button Style="{StaticResource Nav}" Click="Navigate" Tag="Playlists" ToolTip="Плейлисты">
+       <StackPanel Orientation="Horizontal"><Path Data="M2,4 H15 M2,10 H15 M2,16 H9 M18,17 A3,3 0 1 0 18,18 V5 L22,7"/><TextBlock Style="{StaticResource Label}" Text="Плейлисты"/></StackPanel>
+      </Button>
+      <Button Style="{StaticResource Nav}" Click="Navigate" Tag="History" ToolTip="История">
+       <StackPanel Orientation="Horizontal"><Path Data="M3,11 A9,9 0 1 1 5,18 M2,4 V11 H8 M12,6 V12 L16,15"/><TextBlock Style="{StaticResource Label}" Text="История"/></StackPanel>
+      </Button>
      </StackPanel>
      <Button x:Name="Preferences" Style="{StaticResource Nav}" DockPanel.Dock="Bottom" Click="Navigate" Tag="Settings" ToolTip="Настройки">
       <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Sliders}"/><TextBlock Style="{StaticResource Label}" Text="Настройки"/></StackPanel>
@@ -57,19 +66,22 @@
    <Grid Grid.Column="1" x:Name="Body">
     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto" x:Name="PaneSpace"/></Grid.ColumnDefinitions>
     <Grid x:Name="Gallery" Margin="20,14,20,0">
-     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="66"/></Grid.RowDefinitions>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="66"/></Grid.RowDefinitions>
      <DockPanel>
       <Button DockPanel.Dock="Right" Click="Import" Style="{StaticResource Primary}" ToolTip="Добавить обои  ·  Ctrl+O">
        <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Plus}" Stroke="White" Width="14"/><TextBlock Text="Добавить" Margin="10,0,0,0"/></StackPanel>
       </Button>
-      <TextBlock x:Name="TitleText" Text="Библиотека" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <TextBlock x:Name="TitleText" TextTrimming="CharacterEllipsis" Text="Библиотека" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center"/>
      </DockPanel>
      <DockPanel Grid.Row="1" Margin="0,13,0,12">
       <Button DockPanel.Dock="Right" x:Name="Drawer" Style="{StaticResource Field}" Click="TogglePane" ToolTip="Свойства обоев" Margin="10,0,0,0" Width="42">
        <Path Data="M2,3 H22 V21 H2 Z M14,3 V21"/>
       </Button>
+      <Button DockPanel.Dock="Right" x:Name="Filter" Style="{StaticResource Field}" Click="FilterItems" Margin="10,0,0,0" ToolTip="Тип обоев" Width="40">
+       <Path Data="M2,4 H22 L14,13 V20 L10,22 V13 Z"/>
+      </Button>
       <Button DockPanel.Dock="Right" x:Name="Sort" Style="{StaticResource Field}" Click="SortItems" Margin="10,0,0,0" ToolTip="Изменить порядок">
-       <StackPanel Orientation="Horizontal"><Path Data="M2,4 H22 M2,12 H16 M2,20 H10"/><TextBlock x:Name="SortText" Text="По добавлению" Margin="10,0,4,0"/></StackPanel>
+       <StackPanel Orientation="Horizontal"><Path Data="M2,4 H22 M2,12 H16 M2,20 H10"/><TextBlock x:Name="SortText" Text="По умолчанию" Margin="10,0,4,0"/></StackPanel>
       </Button>
       <Border Background="#1A1A25" BorderThickness="1" BorderBrush="#39394B" CornerRadius="9" Height="39">
        <DockPanel Margin="12,0,3,0">
@@ -83,7 +95,15 @@
        </DockPanel>
       </Border>
      </DockPanel>
-     <Grid Grid.Row="2">
+     <DockPanel x:Name="ShelfTools" Grid.Row="2" Visibility="Collapsed" Margin="0,0,0,10">
+      <Button DockPanel.Dock="Right" Click="NewShelf" Style="{StaticResource Field}" Width="40" ToolTip="Создать"><Path Data="{StaticResource Plus}"/></Button>
+      <Button DockPanel.Dock="Right" x:Name="Manage" Click="ManageShelf" Style="{StaticResource Field}" Width="40" Margin="0,0,8,0" ToolTip="Управление списком"><Path Data="{StaticResource Sliders}"/></Button>
+      <Button DockPanel.Dock="Right" x:Name="RunList" Click="Cycle" Style="{StaticResource Primary}" Margin="0,0,8,0" Content="Запустить"/>
+      <Button Style="{StaticResource Field}" x:Name="ShelfName" Click="ChooseShelf" Margin="0,0,8,0" HorizontalContentAlignment="Left">
+       <TextBlock x:Name="ShelfLabel" TextTrimming="CharacterEllipsis"/>
+      </Button>
+     </DockPanel>
+     <Grid Grid.Row="3">
       <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ScrollChanged="Scrolled" Margin="-5,0,-5,0">
        <WrapPanel x:Name="Tiles"/>
       </ScrollViewer>
@@ -92,7 +112,7 @@
        <TextBlock x:Name="EmptyText" TextWrapping="Wrap" TextAlignment="Center" FontSize="17" Margin="14" Foreground="{StaticResource Muted}"/>
       </StackPanel>
      </Grid>
-     <Border Grid.Row="3" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+     <Border Grid.Row="4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
       <DockPanel VerticalAlignment="Center">
        <Button x:Name="Monitor" Style="{StaticResource Field}" Click="ShowActive" ToolTip="Показать текущие обои">
         <StackPanel Orientation="Horizontal"><Path Data="M2,3 H22 V17 H2 Z M12,17 V21 M8,21 H16"/><TextBlock x:Name="ScreenText" Text="Монитор 1" Margin="10,0,2,0"/></StackPanel>
@@ -161,6 +181,7 @@
         <Button Style="{StaticResource Field}" Click="ToggleFavorite">
          <StackPanel Orientation="Horizontal"><Path x:Name="DetailHeart" Data="{StaticResource Heart}"/><TextBlock x:Name="FavoriteText" Margin="10,0,0,0"/></StackPanel>
         </Button>
+        <Button Style="{StaticResource Field}" Margin="0,8,0,0" Click="AddToList" Content="В коллекцию или плейлист…"/>
         <Button Click="Reveal" Content="Открыть папку с файлом" Margin="0,8,0,0"/>
         <Button x:Name="RemoveButton" Click="Remove" Foreground="#ECA4B5" Content="Убрать из библиотеки" ToolTip="Исходное видео останется на диске"/>
        </StackPanel>
