@@ -2,10 +2,11 @@
 #include <mfapi.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 namespace lunarion {
 using Microsoft::WRL::ComPtr;
 constexpr DWORD streamId=static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
-#define TRY(call) do { HRESULT result_ = (call); if (FAILED(result_)) return result_; } while(false)
+#define TRY(call) do { HRESULT result_ = (call); if (FAILED(result_)) { std::fprintf(stderr,"Feed %s: 0x%08lX\n",#call,static_cast<unsigned long>(result_)); return result_; } } while(false)
 Feed::~Feed() {
     sample_.Reset(); reader_.Reset();
     if (mf_) MFShutdown();
@@ -23,10 +24,14 @@ HRESULT Feed::open(const wchar_t* path) {
     TRY(MFCreateAttributes(&attrs,2));
     TRY(attrs->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,TRUE));
 
-    TRY(MFCreateSourceReaderFromURL(path,attrs.Get(),&reader_));
+    wchar_t resolved[32768]{};
+    const auto len=GetFullPathNameW(path,32768,resolved,nullptr);
+    if (!len || len>=32768) return E_INVALIDARG;
+    TRY(MFCreateSourceReaderFromURL(resolved,attrs.Get(),&reader_));
     TRY(reader_->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS),FALSE));
     TRY(reader_->SetStreamSelection(streamId,TRUE));
-    ComPtr<IMFMediaType> output,type;
+    ComPtr<IMFMediaType> output,type,native;
+    TRY(reader_->GetNativeMediaType(streamId,0,&native));
     TRY(MFCreateMediaType(&output));
     TRY(output->SetGUID(MF_MT_MAJOR_TYPE,MFMediaType_Video));
     TRY(output->SetGUID(MF_MT_SUBTYPE,MFVideoFormat_RGB32));
@@ -48,7 +53,8 @@ HRESULT Feed::readFrame() {
     for (int i=0;i<16;++i) {
         DWORD flags{};
         LONGLONG time{};
-        TRY(reader_->ReadSample(streamId,0,nullptr,&flags,&time,&sample_));
+        DWORD actual{};
+        TRY(reader_->ReadSample(streamId,0,&actual,&flags,&time,&sample_));
         if (flags & MF_SOURCE_READERF_ERROR) return E_FAIL;
         if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) {
             // Windows can renegotiate stride on the first decoded sample.
@@ -58,7 +64,10 @@ HRESULT Feed::readFrame() {
             UINT w{},h{};
             TRY(current->GetGUID(MF_MT_SUBTYPE,&subtype));
             TRY(MFGetAttributeSize(current.Get(),MF_MT_FRAME_SIZE,&w,&h));
-            if (subtype!=MFVideoFormat_RGB32 || w!=width || h!=height) return E_INVALIDARG;
+            if (subtype!=MFVideoFormat_RGB32 || w!=width || h!=height) {
+                std::fprintf(stderr,"Feed changed from %ux%u to %ux%u, format %lu\n",width,height,w,h,subtype.Data1);
+                return E_INVALIDARG;
+            }
             stride_=static_cast<LONG>(MFGetAttributeUINT32(current.Get(),MF_MT_DEFAULT_STRIDE,static_cast<UINT>(stride_)));
         }
         if (sample_) {
