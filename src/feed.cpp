@@ -39,6 +39,7 @@ HRESULT Feed::open(const wchar_t* path) {
     TRY(reader_->GetCurrentMediaType(streamId,&type));
     TRY(MFGetAttributeSize(type.Get(),MF_MT_FRAME_SIZE,&width,&height));
     if (!width || !height || width>8192 || height>8192) return E_INVALIDARG;
+    rows_=height;
     UINT n{},d{};
     if (SUCCEEDED(MFGetAttributeRatio(type.Get(),MF_MT_FRAME_RATE,&n,&d)) && n && d) {
         interval_=std::clamp(double(d)/n,1./120,1.);
@@ -64,11 +65,15 @@ HRESULT Feed::readFrame() {
             UINT w{},h{};
             TRY(current->GetGUID(MF_MT_SUBTYPE,&subtype));
             TRY(MFGetAttributeSize(current.Get(),MF_MT_FRAME_SIZE,&w,&h));
-            if (subtype!=MFVideoFormat_RGB32 || w!=width || h!=height) {
+            // H.264 often returns a macroblock-aligned buffer (e.g. 1088
+            // lines for 1080 visible). Preserve the original visible rectangle.
+            if (subtype!=MFVideoFormat_RGB32 || w<width || h<height || w-width>31 || h-height>31) {
                 std::fprintf(stderr,"Feed changed from %ux%u to %ux%u, format %lu\n",width,height,w,h,subtype.Data1);
                 return E_INVALIDARG;
             }
-            stride_=static_cast<LONG>(MFGetAttributeUINT32(current.Get(),MF_MT_DEFAULT_STRIDE,static_cast<UINT>(stride_)));
+            rows_=h;
+            stride_=static_cast<LONG>(MFGetAttributeUINT32(current.Get(),MF_MT_DEFAULT_STRIDE,
+                static_cast<UINT>(-static_cast<LONG>(w*4))));
         }
         if (sample_) {
             if (initial_) origin_=time;
@@ -97,8 +102,8 @@ HRESULT Feed::upload(ID3D11DeviceContext* ctx,ID3D11Texture2D* texture) {
         DWORD length{};
         TRY(buffer->Lock(&src,nullptr,&length));
         auto pitch=std::abs(static_cast<long long>(stride));
-        if (pitch*height>length) { buffer->Unlock(); return E_FAIL; }
-        if (stride<0) src+=pitch*(height-1);
+        if (pitch*rows_>length) { buffer->Unlock(); return E_FAIL; }
+        if (stride<0) src+=pitch*(rows_-1);
     }
     D3D11_MAPPED_SUBRESOURCE map{};
     HRESULT hr=std::abs(static_cast<long long>(stride))<width*4 ? E_FAIL :

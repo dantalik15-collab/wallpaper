@@ -14,6 +14,7 @@ class Feed {
     Picture picture_;
     bool mf_{},initial_=true;
     LONG stride_{};
+    UINT rows_{};
     double start_{},next_{},interval_=1./30;
     LONGLONG origin_{};
     HRESULT readFrame();
