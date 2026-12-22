@@ -230,10 +230,11 @@ namespace Lunarion
             UpdateFavorite();
             EditScene.Visibility = ShowIf(entry.IsStill || entry.IsScene);
             EditScene.Content = entry.IsScene ? "Редактировать сцену" : "Оживить изображение";
-            PreviewButton.Visibility = ShowIf(!entry.IsStill);
+            bool playable = !entry.IsStill || Variant.Read(entry.FullPath)!=null;
+            PreviewButton.Visibility = ShowIf(playable);
             RemoveButton.Visibility = ShowIf(!entry.Bundled);
             LoadVisible();
-            if (!entry.IsStill && drawer && AutoPreview.IsChecked == true && !playing && section != "Settings") previewTimer.Start();
+            if (playable && drawer && AutoPreview.IsChecked == true && !playing && section != "Settings") previewTimer.Start();
         }
         void UpdateFavorite()
         {
@@ -468,6 +469,20 @@ namespace Lunarion
             try { Registry.SetValue(PreferencesKey, "AutoPreview", AutoPreview.IsChecked == true ? 1 : 0); }
             catch (Exception ex) { Notify(ex.Message); }
         }
+        void CustomizeClick(object sender, RoutedEventArgs e)
+        {
+            StopMovie();
+            if (selected==null || !File.Exists(selected.FullPath)) { Notify("Файл недоступен."); return; }
+            try
+            {
+                var dialog = new Personalize(selected) { Owner=this };
+                if (dialog.ShowDialog()!=true) return;
+                selected.ForgetCover();
+                SelectItem(selected,false);
+                Notify("Настройки сохранены");
+            }
+            catch (Exception ex) { Notify("Не удалось настроить обои. "+ex.Message); }
+        }
         void StopMovie()
         {
             previewTimer.Stop();
@@ -489,7 +504,7 @@ namespace Lunarion
             if (selected == null || closed || !drawer || section == "Settings" || WindowState == WindowState.Minimized) return;
             if (!File.Exists(selected.FullPath)) { Notify("Файл недоступен."); return; }
             playing = true;
-            if (selected.IsScene)
+            if (selected.IsScene || Variant.Read(selected.FullPath)!=null)
             {
                 try { animation = new ScenePreview(GifFrame,selected.FullPath,384); }
                 catch { StopMovie(); Notify("Не удалось открыть сцену."); return; }
@@ -540,13 +555,14 @@ namespace Lunarion
             view.Closed += (s,k) => { fullGif?.Dispose(); player.Close(); };
             player.MediaEnded += (s,k) => { player.Position = TimeSpan.Zero; player.Play(); };
             player.MediaFailed += (s,k) => { if (view.IsVisible) view.Close(); Notify("Предпросмотр недоступен."); };
-            if (entry.IsStill || entry.IsGif || entry.IsScene)
+            bool styled = entry.IsScene || Variant.Read(entry.FullPath)!=null;
+            if (entry.IsStill || entry.IsGif || styled)
             {
                 var image = new Image { Stretch = Stretch.Uniform };
                 view.Content = image;
                 try
                 {
-                    if (entry.IsScene) fullGif = new ScenePreview(image,entry.FullPath,1280);
+                    if (styled) fullGif = new ScenePreview(image,entry.FullPath,1280);
                     else if (entry.IsGif) fullGif = new GifPreview(image, entry.FullPath);
                     else image.Source = Entry.LoadStill(entry.FullPath, 0, out _, out _);
                 }

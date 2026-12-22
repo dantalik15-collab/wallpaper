@@ -31,6 +31,11 @@ try {
     if (Test-Path "$checks/checks.txt") { Get-Content "$checks/checks.txt" }
     if (Test-Path "$checks/failure.txt") { Get-Content "$checks/failure.txt" }
     if ($ui.ExitCode -ne 0) { throw "Library test failed ($($ui.ExitCode))" }
+    Push-Location $checks
+    try {
+        & $native --variant
+        if ($LASTEXITCODE) { throw 'Native variant integration failed' }
+    } finally { Pop-Location }
     if ($core.HasExited) { throw 'Core exited with library' }
     Write-Output 'Library closed and Core is still running'
 } finally {

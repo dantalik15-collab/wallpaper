@@ -67,6 +67,9 @@
      <Button x:Name="Forward" Click="Redo" ToolTip="Повторить  ·  Ctrl+Y"><Path Data="M16,3 L22,9 L16,15 M21,9 H9 A6,6 0 0 0 9,21 H14"/></Button>
     </StackPanel>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+     <Button Click="Publish" ToolTip="Настройки для пользователя" Margin="0,0,6,0">
+      <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Sliders}" Stroke="{StaticResource Lav}"/><TextBlock x:Name="AccessTitle" Text="Для пользователя" Foreground="{StaticResource Lav}" Margin="8,0,0,0"/></StackPanel>
+     </Button>
      <Button Click="Save" Style="{StaticResource Field}" Content="Сохранить" ToolTip="Сохранить проект  ·  Ctrl+S"/>
      <Button Click="SaveAs" Content="⋯" FontSize="20" ToolTip="Сохранить как…  ·  Ctrl+Shift+S"/>
      <Button Click="Apply" Style="{StaticResource Primary}" Content="Применить" ToolTip="Сохранить и установить на рабочий стол"/>

@@ -15,6 +15,7 @@ try {
     if ($LASTEXITCODE) { throw 'Editor compilation failed' }
     $folder = (Resolve-Path 'artifacts/Lunarion').Path
     New-Item -ItemType Directory -Force "$folder/Samples" | Out-Null
+    Copy-Item 'Samples/*.lunar' "$folder/Samples/"
     Copy-Item 'Samples/*.mp4' "$folder/Samples/"
     if ($env:GITHUB_ACTIONS -eq 'true') {
         & ./tests/library.ps1 -Folder $folder

@@ -40,6 +40,7 @@ jobs:
             artifacts/Lunarion/Lunarion.Editor.exe
             artifacts/Lunarion/Lunarion.Editor.exe.config
             artifacts/Lunarion/Samples/*.mp4
+            artifacts/Lunarion/Samples/*.lunar
             artifacts/Lunarion/quickstart.md
             artifacts/Lunarion/Lunarion-Test.mp4
           if-no-files-found: error

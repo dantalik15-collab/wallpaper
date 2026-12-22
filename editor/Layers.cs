@@ -16,7 +16,7 @@ namespace Lunarion
             Caption();
             Fps.Content = $"●   {project.Fps} FPS  ▾";
             Length.Content = $"Цикл   {project.Duration} с  ▾";
-            Info.Text = $"{project.Width} × {project.Height}    ·    16∶9    ·    По размеру";
+            Info.Text = project.Neon ? "Процедурный фон    ·    16∶9" : $"{project.Width} × {project.Height}    ·    16∶9    ·    По размеру";
             LayerList.Children.Clear();
             for (int i=project.Layers.Count-1; i>=-1; --i)
             {

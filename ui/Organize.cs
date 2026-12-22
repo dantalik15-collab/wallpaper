@@ -212,6 +212,7 @@ namespace Lunarion
             var item = tile.Item;
             var menu = new Choices(tile, true);
             menu.Add("Применить", () => { SelectItem(item, false); Apply(this,null); });
+            menu.Add("Настроить обои", () => { SelectItem(item,false); CustomizeClick(this,null); });
             if (item.IsStill || item.IsScene)
                 menu.Add(item.IsStill ? "Оживить изображение" : "Редактировать сцену", () => { SelectItem(item,false); Editor(this,null); });
             menu.Add("На весь экран", () => { SelectItem(item, false); FullPreview(this,null); });

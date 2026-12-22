@@ -52,12 +52,20 @@ namespace Lunarion
             Check(Layer.Keys.Count==2 && Layer.Keys[7500]==72,"Timeline opacity");
             Undo(this,null); Check(Layer.Keys.Count==1,"Undo");
             Redo(this,null); Check(Layer.Keys.Count==2,"Redo");
+            var dialog=AccessDialog();
+            dialog.Show();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            dialog.Close();
+            project.Layers[0].Label="Зарево";
+            project.Layers[0].Exposed=17;
+            project.Global=0;
             project.Fps=60;
             var path=Path.Combine(folder,"Сцена.lunar");
             project.Save(path);
             var config=project.Config();
             LoadPath(path);
             Seek(.75);
+            Check(project.Layers[0].Label=="Зарево" && project.Layers[0].Exposed==17 && project.Global==0,"Author settings");
             Check(config.SequenceEqual(project.Config()) && project.Fps==60,"Project round trip");
             File.WriteAllBytes(Path.Combine(folder,"invalid.lunar"),new byte[24]);
             try { Project.Read(Path.Combine(folder,"invalid.lunar")); throw new Exception("Bad project"); }

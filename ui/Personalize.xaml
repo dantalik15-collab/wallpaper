@@ -1,0 +1,113 @@
+<Window x:Class="Lunarion.Personalize" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Свойства обоев" Icon="lunarion.ico"
+        Width="1330" Height="846" MinWidth="748" MinHeight="510" WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI" FontSize="14" Background="#0C0C13" Foreground="#F4F3FC"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" PreviewKeyDown="Keys">
+ <WindowChrome.WindowChrome>
+  <WindowChrome CaptionHeight="44" GlassFrameThickness="0" ResizeBorderThickness="6" CornerRadius="0" UseAeroCaptionButtons="False"/>
+ </WindowChrome.WindowChrome>
+ <Window.Resources>
+  <Style TargetType="Slider">
+   <Setter Property="IsMoveToPointEnabled" Value="True"/>
+   <Setter Property="IsSnapToTickEnabled" Value="True"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="Slider">
+     <Grid Height="24" Background="Transparent">
+      <Border Height="4" Background="#46455A" CornerRadius="2"/>
+      <Track x:Name="PART_Track">
+       <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge"><RepeatButton.Template>
+        <ControlTemplate TargetType="RepeatButton"><Border Background="#AF83FC" Height="4" CornerRadius="2"/></ControlTemplate>
+       </RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+       <Track.Thumb><Thumb Cursor="Hand"><Thumb.Template>
+        <ControlTemplate TargetType="Thumb"><Ellipse Width="14" Height="14" Fill="#AC78F8" Stroke="#F5EFFF" StrokeThickness="2"/></ControlTemplate>
+       </Thumb.Template></Thumb></Track.Thumb>
+       <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge"><RepeatButton.Template>
+        <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate>
+       </RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
+      </Track>
+     </Grid>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+  <Style TargetType="TextBlock" x:Key="Heading"><Setter Property="FontSize" Value="17"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+ </Window.Resources>
+ <Grid x:Name="Frame" Background="#0E0E16" SizeChanged="Resize">
+  <Grid.RowDefinitions><RowDefinition Height="46"/><RowDefinition/></Grid.RowDefinitions>
+  <Border Background="#111119" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+   <DockPanel LastChildFill="False">
+    <StackPanel Orientation="Horizontal" Margin="18,0">
+     <Viewbox Width="43" Height="39">
+      <Canvas Width="64" Height="58">
+       <Path Style="{x:Null}" Data="M37,3 A26,26 0 1 0 54,40 A23,23 0 0 1 37,3">
+        <Path.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".6,1"><GradientStop Color="#F8EDFF" Offset="0"/><GradientStop Color="#9656FB" Offset="1"/></LinearGradientBrush></Path.Fill>
+       </Path>
+       <Path Style="{x:Null}" Data="M46,7 Q46,18 56,18 Q46,18 46,29 Q46,18 36,18 Q46,18 46,7" Fill="#E1C0FF"/>
+       <Path Style="{x:Null}" Data="M11,36 C-17,55 27,47 51,34 Q70,23 53,24" Stroke="#C38AFF" StrokeThickness="3.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+      </Canvas>
+     </Viewbox>
+     <TextBlock Text="Lunarion" FontSize="22" FontWeight="Bold" Margin="9,0" VerticalAlignment="Center"/>
+     <TextBlock Text="Свойства обоев" Foreground="{StaticResource Muted}" Margin="12,2" VerticalAlignment="Center"/>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+     <Button Width="48" Click="Minimize" ToolTip="Свернуть"><Path Data="M2,10 H14" Height="2" Width="12"/></Button>
+     <Button Width="48" Click="Maximize" ToolTip="Развернуть или восстановить"><Path Data="M2,2 H14 V14 H2 Z" Height="12" Width="12"/></Button>
+     <Button Width="48" Click="Cancel" ToolTip="Закрыть"><Path Data="{StaticResource Close}" Height="13" Width="13"/></Button>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+  <Grid Grid.Row="1">
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <Grid Margin="22,18" x:Name="Stage">
+    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <DockPanel VerticalAlignment="Bottom" Margin="0,0,0,16">
+     <TextBlock x:Name="State" Text="Предпросмотр" DockPanel.Dock="Right" FontSize="13" VerticalAlignment="Center" Foreground="#89E1C3"/>
+     <TextBlock x:Name="TitleText" FontWeight="SemiBold" FontSize="24" Margin="0,0,12,0" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
+    <Border Grid.Row="1" x:Name="Surround" ClipToBounds="True" BorderBrush="#48405A" BorderThickness="1" Background="Black" HorizontalAlignment="Center">
+     <Grid x:Name="Surface" Background="#080811" MouseLeftButtonDown="BrushDown" MouseMove="BrushMove" MouseLeftButtonUp="BrushUp" LostMouseCapture="BrushLost">
+      <Image x:Name="FrameImage" Stretch="Fill"/>
+      <Image x:Name="Painted" Stretch="Fill" Opacity=".44"/>
+      <Border x:Name="Badge" Background="#CC100E17" CornerRadius="10" HorizontalAlignment="Left" VerticalAlignment="Top" Padding="12,6" Margin="10" Visibility="Collapsed">
+       <TextBlock Text="Оригинал"/>
+      </Border>
+     </Grid>
+    </Border>
+    <StackPanel Grid.Row="2" VerticalAlignment="Top" Margin="0,14,0,0">
+     <DockPanel>
+      <Button Click="Play" ToolTip="Пауза или воспроизведение" Style="{StaticResource Field}" Width="46"><Path x:Name="PauseIcon" Fill="White" Stroke="White" Data="{StaticResource Pause}"/></Button>
+      <Button x:Name="Original" Click="Compare" Style="{StaticResource Field}" Content="Оригинал" Margin="8,0"/>
+      <Button Click="Expand" DockPanel.Dock="Right" Style="{StaticResource Field}" Width="46" ToolTip="Развернуть или свернуть просмотр  ·  Esc">
+       <Path Data="M3,9 V3 H9 M15,3 H21 V9 M21,15 V21 H15 M9,21 H3 V15"/>
+      </Button>
+      <TextBlock x:Name="Message" VerticalAlignment="Center" Margin="4,0" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" FontSize="13"/>
+     </DockPanel>
+     <TextBlock x:Name="Note" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{StaticResource Muted}" FontSize="13"/>
+    </StackPanel>
+   </Grid>
+   <Border Grid.Column="1" x:Name="Sidebar" Width="384" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Background="#181822">
+    <DockPanel>
+     <DockPanel DockPanel.Dock="Top" Margin="18,13,10,12">
+      <Button Click="Reset" DockPanel.Dock="Right" Foreground="{StaticResource Lav}" Content="↺  Сбросить"/>
+      <TextBlock Text="Свойства обоев" Style="{StaticResource Heading}"/>
+     </DockPanel>
+     <StackPanel x:Name="Tabs" DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,0,12,7"/>
+     <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="14,12">
+      <StackPanel>
+       <DockPanel Margin="0,0,0,10">
+        <Button x:Name="Slots" Style="{StaticResource Field}" Click="Presets" DockPanel.Dock="Right" FontSize="13" Content="Варианты  ▾"/>
+        <TextBlock Text="Мои настройки" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+       </DockPanel>
+       <DockPanel>
+        <Button Style="{StaticResource Field}" Click="Cancel" Content="Отмена" Margin="0,0,10,0"/>
+        <Button Style="{StaticResource Primary}" Click="Save" Content="Сохранить"/>
+       </DockPanel>
+      </StackPanel>
+     </Border>
+     <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel x:Name="Controls" Margin="18,0,18,14"/>
+     </ScrollViewer>
+    </DockPanel>
+   </Border>
+  </Grid>
+ </Grid>
+</Window>

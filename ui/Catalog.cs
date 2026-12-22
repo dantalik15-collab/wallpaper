@@ -69,8 +69,17 @@ namespace Lunarion
                 if (IsScene)
                 {
                     var project = Project.Read(FullPath);
-                    var src = project.Thumbnail();
-                    string dimensions = $"{project.Width} × {project.Height}";
+                    BitmapSource src;
+                    if(project.Neon)
+                    {
+                        using(var view=new SceneView(FullPath,384,Variant.Read(FullPath)))
+                        {
+                            src=view.Image.Clone();
+                            src.Freeze();
+                        }
+                    }
+                    else src=project.Thumbnail();
+                    string dimensions = project.Neon ? "Процедурная сцена" : $"{project.Width} × {project.Height}";
                     string rate = $"{project.Fps} кадр/с";
                     string duration = TimeSpan.FromSeconds(project.Duration).ToString(@"mm\:ss");
                     return () =>
@@ -180,6 +189,7 @@ namespace Lunarion
     {
         [DataMember] public List<Entry> Items;
         [DataMember] public List<Shelf> Shelves;
+        [DataMember] public int Edition;
     }
     sealed class Catalog
     {
@@ -189,7 +199,7 @@ namespace Lunarion
             ["Moonlake.mp4"] = "Лунное озеро", ["Sunset.mp4"] = "Закат",
             ["Tokyo.mp4"] = "Токио", ["Depths.mp4"] = "Глубина", ["Forest.mp4"] = "Тихий лес",
             ["Mars.mp4"] = "Марс", ["Lighthouse.mp4"] = "Маяк", ["Aurora.mp4"] = "Полярная ночь",
-            ["Temple.mp4"] = "Осенний храм"
+            ["Temple.mp4"] = "Осенний храм", ["Neon.lunar"]="Неоновый перевал"
         };
         readonly string file;
         readonly DataContractJsonSerializer json = new DataContractJsonSerializer(typeof(LibraryData));
@@ -205,6 +215,7 @@ namespace Lunarion
             {
                 try
                 {
+                    bool upgrade;
                     using (var stream = File.OpenRead(file))
                     {
                         var legacy = stream.ReadByte() == '[';
@@ -213,6 +224,7 @@ namespace Lunarion
                             ? new LibraryData { Items = (List<Entry>)new DataContractJsonSerializer(typeof(List<Entry>)).ReadObject(stream) }
                             : (LibraryData)json.ReadObject(stream);
                         if (data?.Items == null) throw new SerializationException();
+                        upgrade=data.Edition<5;
                         if (data.Shelves != null)
                             Shelves.AddRange(data.Shelves.Where(s => s?.Files != null && !string.IsNullOrWhiteSpace(s.Name)));
                         foreach (var entry in data.Items)
@@ -221,6 +233,7 @@ namespace Lunarion
                             if (ValidPath(entry.FullPath) && Find(entry.FullPath) == null) Items.Add(entry);
                         }
                     }
+                    if(upgrade) { Add(Path.Combine(Samples,"Neon.lunar")); Save(); }
                     return;
                 }
                 catch (Exception e) when (!(e is IOException || e is UnauthorizedAccessException))
@@ -260,7 +273,7 @@ namespace Lunarion
         public void Save()
         {
             var temp = file + ".tmp";
-            using (var stream = File.Create(temp)) json.WriteObject(stream, new LibraryData { Items = Items, Shelves = Shelves });
+            using (var stream = File.Create(temp)) json.WriteObject(stream, new LibraryData { Edition=5, Items = Items, Shelves = Shelves });
             if (File.Exists(file)) File.Replace(temp, file, null);
             else File.Move(temp, file);
         }

@@ -46,11 +46,16 @@ namespace Lunarion
                     using (var file = File.Create(Path.Combine(directory, name + ".png"))) encoder.Save(file);
                 }
 
-                Check(cards.Count == 9 && selected != null, "Bundled wallpapers");
+                Check(cards.Count == 10 && selected != null, "Bundled wallpapers");
                 for (int i = 0; i < 250 && (decoding || !selected.Loaded); i++) await Task.Delay(100);
                 foreach (var item in catalog.Items)
                 {
                     if (!item.Loaded) (await Task.Run(item.Decode))();
+                    if (item.IsScene)
+                    {
+                        Check(item.Cover!=null && item.Duration=="00:30" && item.Rate.StartsWith("30"),item.Title+" "+item.Issue);
+                        continue;
+                    }
                     Check(item.Cover != null && item.Resolution == "1280 × 720" &&
                           item.Duration == "00:08" && item.Rate.StartsWith("24"), item.Title + " " + item.Issue);
                 }
@@ -90,11 +95,11 @@ namespace Lunarion
                 Check(Unload.IsChecked == true && seconds == 10 && Delay.IsEnabled, "Balance profile");
                 string test = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Lunarion-Test.mp4");
                 ImportPaths(new[] { test, test, "bad.txt" });
-                Check(cards.Count == 10 && selected.FullPath == test, "Import with duplicate");
+                Check(cards.Count == 11 && selected.FullPath == test, "Import with duplicate");
                 Remove(this, null);
-                Check(cards.Count == 9 && File.Exists(test), "Remove without deleting video");
+                Check(cards.Count == 10 && File.Exists(test), "Remove without deleting video");
                 UndoClick(this, null);
-                Check(cards.Count == 10, "Undo");
+                Check(cards.Count == 11, "Undo");
                 var group = new Shelf { Name = "Ночь", Playlist = true, Seconds = 15 };
                 catalog.Shelves.Add(group);
                 Link(group,catalog.Items[1]);
@@ -142,6 +147,10 @@ namespace Lunarion
                 Check(playing && GifFrame.Source!=null,"Editor scene preview");
                 StopMovie();
                 Check(GifFrame.Source==null,"Editor scene released");
+                var dialog=new Personalize(catalog.Items.Single(x=>x.FileName=="Neon.lunar"),true) {Owner=this};
+                dialog.Show();
+                try {await dialog.CheckPanel(directory,Check);}
+                finally {dialog.Close();}
                 if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
                 {
                     var sender = new WindowInteropHelper(this).Handle;

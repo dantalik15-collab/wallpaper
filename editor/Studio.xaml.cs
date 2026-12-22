@@ -160,7 +160,7 @@ namespace Lunarion
             {
                 var image = Project.FromImage(Entry.LoadStill(dlg.FileName,3840,out _,out _));
                 image.Layers = project.Layers; image.Fps = project.Fps;
-                image.Parallax = project.Parallax; image.Duration = project.Duration;
+                image.Global=project.Global; image.Parallax = project.Parallax; image.Duration = project.Duration;
                 var next = new SceneView(image,Math.Min(image.Width,1024));
                 Record();
                 project = image; view.Dispose(); view = next; previewPhoto = null; Display.Source = view.Image;
@@ -176,11 +176,15 @@ namespace Lunarion
             try
             {
                 string path = file;
+                if(path!=null && string.Equals(Path.GetDirectoryName(path),Catalog.Samples,StringComparison.OrdinalIgnoreCase))
+                    copy=true;
                 if (copy || path==null)
                 {
                     var dlg = new SaveFileDialog { FileName = name, Filter = "Сцена Lunarion|*.lunar", DefaultExt = ".lunar" };
                     if (dlg.ShowDialog(this)!=true) return false;
                     path = dlg.FileName;
+                    if(string.Equals(path,Path.Combine(Catalog.Samples,"Neon.lunar"),StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Сохраните свою копию отдельно от встроенной сцены.");
                 }
                 if (!path.EndsWith(".lunar",StringComparison.OrdinalIgnoreCase) || path.StartsWith(@"\\"))
                     throw new InvalidDataException("Выберите локальный файл с расширением .lunar.");
@@ -262,6 +266,7 @@ namespace Lunarion
             LeftPane.Width = Math.Max(175,Math.Min(280,w*.17));
             RightPane.Width = Math.Max(222,Math.Min(340,w*.20));
             LabelWidth.Width = new GridLength(LeftPane.Width);
+            AccessTitle.Visibility=ShowIf(w>=1100);
             DemoButton.Visibility = ShowIf(w>=890);
             Radius.Width = compact ? 64 : 102;
             TrackSpace.Height = new GridLength(timeline ? Math.Min(188,Math.Max(76,Frame.ActualHeight*.17)) : 0);

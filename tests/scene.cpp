@@ -20,7 +20,17 @@ static Buffer config(int type, int mask) {
 }
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"Scene check failed: %s\n",#x); return 1; } } while(false)
 #ifdef _WIN32
-int main(int argc, char**) {
+int main(int argc, char** argv) {
+    if (argc==2 && std::strcmp(argv[1],"--variant")==0) {
+        wchar_t path[MAX_PATH]{};
+        auto n=GetFullPathNameW(L"Сцена.lunar",MAX_PATH,path,nullptr);
+        CHECK(n>0 && n<MAX_PATH);
+        auto saved=loadLook(path);
+        CHECK(saved[Look::Brightness]==22 && saved[Look::Clock]==1);
+        CHECK(saved.text==u"Лунная ночь" && saved.mask.size()==512*288);
+        std::puts("Native variant read OK");
+        return 0;
+    }
     if (argc==2) {
         CHECK(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)));
         auto window=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,480,270,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);

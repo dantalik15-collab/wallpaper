@@ -161,6 +161,13 @@ class App {
         }
         auto frameResult=scene_->draw(sceneTime_,mouseX_,mouseY_);
         if (FAILED(frameResult)) {
+            if (!isScene(path_) && !sceneFrames_) {
+                look_={};
+                previewOwner_=nullptr;
+                attach();
+                if (!quietStartup_) error(owner_,L"Не удалось применить эффекты. Восстановлен обычный режим.",frameResult);
+                return;
+            }
             clearSurface(); // Device or shell lost. The heartbeat reattaches.
             if (++retries_ >= 3) fail(L"Не удалось вывести сцену Direct3D.");
             return;
@@ -457,7 +464,7 @@ class App {
         const auto message = (scene_ ? scene_->info() : picture_.active() ? picture_.info() : videoInfo(path_.c_str())) + L"\n" + status() + L" · " + mode +
             L"\n\n" + numbers + L"\nВыгрузок с момента выбора видео — " +
             std::to_wstring(unloads_) + unloadReport_.summary() + L"\n\nCtrl+C — скопировать отчёт";
-        MessageBoxW(owner_, message.c_str(), L"Lunarion 0.4.0 · Диагностика", MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(owner_, message.c_str(), L"Lunarion 0.5.0 · Диагностика", MB_OK | MB_ICONINFORMATION);
     }
 
     void showLibrary() {
