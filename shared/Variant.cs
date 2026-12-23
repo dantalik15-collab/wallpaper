@@ -19,6 +19,7 @@ namespace Lunarion
         public string Text="";
         public byte[] Badge=Array.Empty<byte>(), Mask=Array.Empty<byte>();
         public int Width,Height;
+        public int Sensitivity=100, Bass=125, DecayMs=85;
         public byte[] Encode()
         {
             using (var stream = new MemoryStream())
@@ -30,6 +31,11 @@ namespace Lunarion
                 b.Write(Text.Length); b.Write(Encoding.Unicode.GetBytes(Text));
                 b.Write(Width); b.Write(Height); b.Write(Badge);
                 b.Write(Mask.Length==0 ? 0 : 1); b.Write(Mask);
+                if(this[Field.Meter]!=0 && (Sensitivity!=100 || Bass!=125 || DecayMs!=85))
+                {
+                    b.Write(0x31445541); // AUD1. Keep unmodified 0.5.0 variants byte-compatible.
+                    b.Write(Sensitivity); b.Write(Bass); b.Write(DecayMs);
+                }
                 return stream.ToArray();
             }
         }
@@ -60,7 +66,13 @@ namespace Lunarion
                 v.Badge=r.ReadBytes(v.Width*v.Height*4);
                 int size=Read(0,1)*512*288;
                 v.Mask=r.ReadBytes(size);
-                if(v.Mask.Length!=size || r.BaseStream.Position!=bytes.Length) throw new InvalidDataException();
+                if(v.Mask.Length!=size) throw new InvalidDataException();
+                if(r.BaseStream.Position!=bytes.Length)
+                {
+                    if(r.ReadInt32()!=0x31445541) throw new InvalidDataException();
+                    v.Sensitivity=Read(25,300); v.Bass=Read(0,250); v.DecayMs=Read(35,300);
+                    if(r.BaseStream.Position!=bytes.Length) throw new InvalidDataException();
+                }
             }
             return v;
         }

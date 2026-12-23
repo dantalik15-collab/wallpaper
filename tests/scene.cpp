@@ -28,7 +28,8 @@ int main(int argc, char** argv) {
         auto saved=loadLook(path);
         CHECK(saved[Look::Brightness]==22 && saved[Look::Clock]==1);
         CHECK(saved.text==u"Лунная ночь" && saved.mask.size()==512*288);
-        std::puts("Native variant read OK");
+        CHECK(saved[Look::Meter]==1 && saved.audio.sensitivity==145 && saved.audio.bass==155 && saved.audio.decayMs==65);
+        std::puts("Native variant and spectrum settings read OK");
         return 0;
     }
     if (argc==2) {
@@ -57,6 +58,13 @@ int main() {
     for(int i=0;i<4;++i) put(wire,0);
     CHECK(parsed.parse(wire) && parsed==defaults);
     CHECK(!parsed.parse(Bytes(wire).first(200)));
+    auto audio=wire;
+    for (int v:{0x31445541,140,175,60}) put(audio,v);
+    CHECK(parsed.parse(audio) && parsed.audio.bass==175);
+    CHECK(!parsed.parse(Bytes(audio).first(audio.size()-1)));
+    audio.back()=1;
+    CHECK(!parsed.parse(audio));
+    CHECK(parsed.parse(wire) && parsed==defaults);
     wire.back()=127;
     CHECK(!parsed.parse(wire));
     SceneData data;
@@ -106,6 +114,30 @@ int main() {
     CHECK(SUCCEEDED(scene.configure({})));
     CHECK(SUCCEEDED(scene.draw(0,0,0,c.data(),w*4)) && c==base);
     std::puts("Sunset palette and original restored");
+    // Supply deterministic peaks without requiring a Windows audio endpoint.
+    Look spectrum;
+    spectrum.value[Look::Meter]=1;
+    CHECK(SUCCEEDED(scene.configure(spectrum)));
+    Spectrum::Bars bars{};
+    CHECK(SUCCEEDED(scene.draw(0,0,0,base.data(),w*4,&bars)));
+    bars[2]=1;
+    CHECK(SUCCEEDED(scene.draw(0,0,0,a.data(),w*4,&bars)));
+    bars[2]=0; bars[22]=1;
+    CHECK(SUCCEEDED(scene.draw(0,0,0,c.data(),w*4,&bars)));
+    auto changed=[&](const Buffer& frame,int bar,int side) {
+        int x=w/2+side*int((bar+.5)*w/90)-(side<0 ? 1 : 0);
+        int offset=(x+w*int(h*.85))*4;
+        return std::memcmp(frame.data()+offset,base.data()+offset,3)!=0;
+    };
+    for (int side:{-1,1}) {
+        CHECK(changed(a,2,side) && !changed(a,22,side));
+        CHECK(changed(c,22,side) && !changed(c,2,side));
+    }
+    scene.listen(true);
+    CHECK(SUCCEEDED(scene.draw(.1,0,0,c.data(),w*4)));
+    scene.listen(false);
+    CHECK(SUCCEEDED(scene.draw(0,0,0,c.data(),w*4)) && c==base);
+    std::puts("Spectrum D3D mirrored bass and treble, pause and silence OK");
     for(auto path:{L"Lunarion-Test.mp4",L"motion.gif"}) {
         Scene movie;
         CHECK(SUCCEEDED(movie.openSource(nullptr,path,w)));

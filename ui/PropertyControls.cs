@@ -266,8 +266,19 @@ namespace Lunarion
         void WidgetPage()
         {
             Heading("Время и звук");
-            Toggle("Часы",Field.Clock);Toggle("Дата",Field.Date);Toggle("Уровень музыки",Field.Meter);
-            Help("Индикатор реагирует на громкость системного звука. Микрофон не используется.");
+            Toggle("Часы",Field.Clock);Toggle("Дата",Field.Date);
+            Toggle("Спектр музыки",current[Field.Meter]!=0,on=>{
+                current[Field.Meter]=on?1:0;
+                Build();
+            });
+            if(current[Field.Meter]!=0)
+            {
+                Range("Чувствительность",current.Sensitivity,25,300,v=>current.Sensitivity=v);
+                Range("Акцент на басе",current.Bass,0,250,v=>current.Bass=v);
+                Range("Время спада",current.DecayMs,35,300,v=>current.DecayMs=v," мс");
+                Help("Бас в центре, высокие частоты по краям. Уменьшите время спада, чтобы лучше видеть отдельные удары.");
+            }
+            Help("Звук с устройства воспроизведения Windows по умолчанию. Микрофон не используется.");
             Heading("Надпись");
             var text=new TextBox {MaxLength=80,Text=current.Text,Background=Background,Padding=new Thickness(10),
                 Foreground=Brushes.White,CaretBrush=Brushes.White,BorderBrush=Resource("Line"),ToolTip="Текст на обоях"};

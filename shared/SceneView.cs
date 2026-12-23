@@ -19,6 +19,15 @@ namespace Lunarion
         static extern int RenderPreview(IntPtr view, double seconds, float x, float y, IntPtr pixels, int pitch);
         [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
         static extern void ClosePreview(IntPtr view);
+        [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
+        static extern void ListenPreview(IntPtr view,int enabled);
+        bool listening;
+        public void Listen(bool enabled)
+        {
+            if(handle==IntPtr.Zero || enabled==listening) return;
+            ListenPreview(handle,enabled?1:0);
+            listening=enabled;
+        }
 
         [DllImport(Dll,CharSet=CharSet.Unicode,ExactSpelling=true), DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
         static extern int OpenSource(out IntPtr view,string file,int width,out int fps);
@@ -94,7 +103,9 @@ namespace Lunarion
         }
         void Render(object sender, EventArgs e)
         {
-            if (!target.IsVisible || Window.GetWindow(target)?.WindowState == WindowState.Minimized) return;
+            bool visible=target.IsVisible && Window.GetWindow(target)?.WindowState!=WindowState.Minimized;
+            view.Listen(visible);
+            if (!visible) return;
             double seconds = clock.Elapsed.TotalSeconds;
             long frame = (long)(seconds*fps);
             if (frame == last) return;

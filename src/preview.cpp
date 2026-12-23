@@ -15,6 +15,9 @@ __declspec(dllexport) HRESULT WINAPI SetLayers(Scene* view, BYTE* config, int by
 __declspec(dllexport) HRESULT WINAPI RenderPreview(Scene* view,double seconds,float x,float y,BYTE* pixels,UINT stride) {
     return view ? view->draw(seconds,x,y,pixels,stride) : E_INVALIDARG;
 }
+__declspec(dllexport) void WINAPI ListenPreview(Scene* view,int enabled) {
+    if (view) view->listen(enabled!=0);
+}
 __declspec(dllexport) void WINAPI ClosePreview(Scene* view) { delete view; }
 }
 

@@ -1,6 +1,7 @@
 #include "scene.h"
 #include "feed.h"
 #include "widgets.h"
+#include "loopback.h"
 #include "scene_shader.h"
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -26,6 +27,7 @@ struct Params {
     float scaleX,scaleY,panX,panY;
     Vec tint,tone,shift,mouse,widget;
     Vec top,base,horizon,peaks,nearGrid,farGrid,climate,media;
+    float spectrum[28]; // 7 HLSL float4 registers, 26 active bands
 };
 HRESULT compile(const char* entry, const char* profile, ID3DBlob** code) {
     ComPtr<ID3DBlob> errors;
@@ -55,6 +57,7 @@ struct Scene::Gpu {
     ComPtr<ID3D11BlendState> blend;
     std::unique_ptr<Feed> feed;
     std::unique_ptr<Widgets> widgets;
+    std::unique_ptr<Loopback> audio;
     ComPtr<ID3D11Texture2D> video;
     ComPtr<ID3D11ShaderResourceView> composite,mask,caption,badge;
     ComPtr<ID3D11RenderTargetView> pass;
@@ -219,8 +222,9 @@ HRESULT Scene::configure(const Look& v) try {
     if (v.badge.empty()) g.badge.Reset();
     else if (v.badge!=look_.badge || v.width!=look_.width)
         TRY(g.texture(v.badge.data(),v.width,v.height,false,g.badge.ReleaseAndGetAddressOf()));
-    if ((labels || v[Look::Meter]) && !g.widgets) g.widgets=std::make_unique<Widgets>();
-    if (!labels && !v[Look::Meter]) g.widgets.reset();
+    if (!v[Look::Meter]) g.audio.reset();
+    if (labels && !g.widgets) g.widgets=std::make_unique<Widgets>();
+    if (!labels) g.widgets.reset();
     if (!labels) g.caption.Reset();
     if (labels && (!g.caption || v.text!=look_.text || v[Look::Clock]!=look_[Look::Clock] ||
         v[Look::Date]!=look_[Look::Date] || v[Look::TextColor]!=look_[Look::TextColor])) {
@@ -231,6 +235,10 @@ HRESULT Scene::configure(const Look& v) try {
     changed_=true;
     return S_OK;
 } catch (...) {return E_FAIL;}
+void Scene::listen(bool enabled) {
+    listening_=enabled;
+    if (!enabled && gpu_) gpu_->audio.reset();
+}
 bool Scene::timeVarying() const {
     if ((gpu_->feed && gpu_->feed->moving()) || data_.neon || look_[Look::Meter] ||
         look_[Look::Rain] || look_[Look::Snow] || look_[Look::Fog]) return true;
@@ -245,7 +253,7 @@ std::wstring Scene::info() const {
     std::wstring kind=gpu_->feed ? L"Медиа с эффектами" : L"Сцена Lunarion";
     return kind+L" · "+std::to_wstring(fps())+L" кадр/с · "+(gpu_->warp ? L"WARP" : L"GPU");
 }
-HRESULT Scene::draw(double seconds, float x, float y, BYTE* pixels, UINT stride) {
+HRESULT Scene::draw(double seconds, float x, float y, BYTE* pixels, UINT stride,const Spectrum::Bars* externalAudio) {
     auto& g = *gpu_;
     if (!data_.seconds) return E_UNEXPECTED;
     const auto& v=look_;
@@ -274,7 +282,13 @@ HRESULT Scene::draw(double seconds, float x, float y, BYTE* pixels, UINT stride)
     p.tone={v[Look::Brightness]*.01f,v[Look::Contrast]*.01f,v[Look::Saturation]*.01f,v[Look::Blur]*.01f};
     float hue=v[Look::Hue]*.01745329f;
     p.shift={v[Look::Warmth]*.01f,std::sin(hue),std::cos(hue),float(v[Look::Filter])};
-    p.mouse={.5f+x*.5f,.5f+y*.5f,float(v[Look::Cursor]),v[Look::Meter] ? g.widgets->level() : -1.f};
+    p.mouse={.5f+x*.5f,.5f+y*.5f,float(v[Look::Cursor]),float(v[Look::Meter])};
+    if (v[Look::Meter] && (externalAudio || listening_)) {
+        // A supplied spectrum can also drive an offline render without a device.
+        if (!externalAudio && !g.audio) g.audio=std::make_unique<Loopback>();
+        const auto bars=externalAudio ? *externalAudio : g.audio->read(v.audio);
+        std::copy(bars.begin(),bars.end(),p.spectrum);
+    }
     if (g.caption && (v[Look::Clock] || v[Look::Date]) && g.widgets->refresh(v,false))
         TRY(g.texture(g.widgets->data(),768,256,false,g.caption.ReleaseAndGetAddressOf()));
     constexpr float positions[]={.225f,.42f,.64f,.83f};

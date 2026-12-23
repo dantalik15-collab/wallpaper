@@ -11,6 +11,5 @@ public:
     ~Widgets();
     bool refresh(const Look& look, bool force);
     const BYTE* data() const;
-    float level();
 };
 }

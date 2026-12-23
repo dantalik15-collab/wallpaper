@@ -11,6 +11,7 @@ cbuffer Controls : register(b0) {
     float4 widget;
     float4 sunTop,sunBase,horizon,peaks,nearGrid,farGrid,climate;
     float4 media;
+    float4 spectrum[7];
 
 };
 Texture2D photo : register(t0);
@@ -99,11 +100,17 @@ float4 finish(float2 uv) {
     if (widget.w>.5) rgb=lerp(base,rgb,selection.SampleLevel(linearClamp,uv,0).r);
     float2 q=(uv-mouse.xy)*float2(1.77778,1);
     if (mouse.z>.5) rgb+=float3(.35,.24,.56)*exp(-dot(q,q)*75);
-    if (mouse.w>=0) {
-        float2 m=float2(abs(uv.x-.5),.93-uv.y);
-        float bar=floor(m.x*90);
-        float amp=(.004+mouse.w*(.08+.09*sin(bar*.65+frame.x*100)))*(1-bar/26);
-        if (bar<26 && m.y>=0 && m.y<amp && frac(m.x*90)<.74) rgb+=float3(.58,.35,.89);
+    if (mouse.w>.5 && uv.y>.74 && uv.y<=.93) {
+        float column=abs(uv.x-.5)*90;
+        float height=.93-uv.y;
+        if (column<26 && abs(frac(column)-.5)<.38) {
+            uint bar=min(25u,(uint)column);
+            float amplitude=.185*spectrum[bar/4][bar%4];
+            if (height<amplitude) {
+                float3 ink=lerp(float3(.51,.23,.94),float3(1,.37,.78),height/.185);
+                rgb=rgb*.38+ink*.88;
+            }
+        }
     }
     if (widget.x>0) {
         float2 cell=(uv-float2(.5,widget.y))*float2(1,1.6875)/widget.x+.5;

@@ -301,7 +301,7 @@
        </StackPanel>
       </DockPanel>
      </Border>
-     <TextBlock Text="Lunarion   ·   0.5.0   ·   Windows x64" Style="{StaticResource Small}" Margin="0,25,0,0"/>
+     <TextBlock Text="Lunarion   ·   0.5.1   ·   Windows x64" Style="{StaticResource Small}" Margin="0,25,0,0"/>
     </StackPanel>
    </ScrollViewer>
    <Border Grid.Column="1" x:Name="Notice" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="20,0,20,80"

@@ -12,7 +12,7 @@ class Scene {
     SceneData data_;
     Look look_;
     double scaled_{},previous_{};
-    bool changed_{true};
+    bool changed_{true},listening_{};
 public:
     Scene();
     ~Scene();
@@ -22,7 +22,9 @@ public:
     void resetClock() {scaled_=previous_=0;}
     HRESULT init(HWND window, int width, int height, Bytes pixels, UINT outW, UINT outH);
     HRESULT update(Bytes config);
-    HRESULT draw(double seconds, float x, float y, BYTE* pixels = nullptr, UINT stride = 0);
+    HRESULT draw(double seconds, float x, float y, BYTE* pixels = nullptr, UINT stride = 0,
+                 const Spectrum::Bars* externalAudio=nullptr);
+    void listen(bool enabled);
     bool timeVarying() const;
     bool calendar() const {return look_[Look::Clock] || look_[Look::Date];}
     bool animated() const {

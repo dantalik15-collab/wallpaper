@@ -58,6 +58,7 @@ namespace Lunarion
             };
             StateChanged+=(s,e)=>{
                 Frame.Margin=WindowState==WindowState.Maximized ? SystemParameters.WindowResizeBorderThickness : new Thickness();
+                view.Listen(playing && WindowState!=WindowState.Minimized);
                 if(WindowState==WindowState.Minimized) render.Stop();
                 else if(playing) render.Start();
             };
@@ -107,6 +108,7 @@ namespace Lunarion
         {
             if(run) SetBrush(0);
             playing=run;
+            view.Listen(run && WindowState!=WindowState.Minimized);
             if(run) {clock.Start();render.Start();}
             else {clock.Stop();render.Stop();}
             PauseIcon.Data=(Geometry)FindResource(run ? "Pause" : "Play");

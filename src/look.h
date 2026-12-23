@@ -1,5 +1,6 @@
 #pragma once
 #include "scene_data.h"
+#include "spectrum.h"
 #include <array>
 #include <string>
 
@@ -20,6 +21,7 @@ struct Look {
     std::u16string text;
     std::vector<unsigned char> badge,mask;
     int width{},height{};
+    SpectrumOptions audio;
     bool operator==(const Look&) const = default;
     bool parse(Bytes bytes) {
         Reader r{bytes};
@@ -45,6 +47,13 @@ struct Look {
         badge.assign(img.begin(),img.end());
         auto area=r.take(r.range(0,1)*512u*288u);
         mask.assign(area.begin(),area.end());
+        audio={};
+        if (!r.rest.empty()) {
+            if (r.number()!=0x31445541) return false; // optional AUD1
+            audio.sensitivity=r.range(25,300);
+            audio.bass=r.range(0,250);
+            audio.decayMs=r.range(35,300);
+        }
         return r.valid && r.rest.empty();
     }
     int operator[](Field key) const { return value[key]; }

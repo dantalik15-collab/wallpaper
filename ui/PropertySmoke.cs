@@ -60,6 +60,17 @@ namespace Lunarion
             RefreshPreview();
             Build();
             await Shot("widgets",1280,760);
+            var legacy=current.Encode();
+            check(Variant.Decode(legacy).DecayMs==85,"Spectrum defaults for 0.5.0");
+            var toggle=Controls.Children.OfType<DockPanel>().SelectMany(p=>p.Children.OfType<CheckBox>()).Last();
+            toggle.IsChecked=true;
+            toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            var knobs=Controls.Children.OfType<Slider>().ToArray();
+            knobs[0].Value=145; knobs[1].Value=155; knobs[2].Value=65;
+            RefreshPreview();
+            check(current[Field.Meter]==1 && current.Sensitivity==145 && current.Bass==155 && current.DecayMs==65,
+                "Spectrum controls");
+            await Shot("spectrum",1280,820);
             var encoded=current.Encode();
             check(Variant.Decode(encoded).Encode().SequenceEqual(encoded),"Mask, clock and caption round trip");
             var path=Path.Combine(directory,"Сцена.lunar");

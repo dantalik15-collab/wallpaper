@@ -1,45 +1,17 @@
 #include "widgets.h"
 #include <objidl.h>
 #include <gdiplus.h>
-#include <mmdeviceapi.h>
-#include <endpointvolume.h>
-#ifndef __IAudioMeterInformation_INTERFACE_DEFINED__
-struct IAudioMeterInformation : IUnknown {
-    virtual HRESULT STDMETHODCALLTYPE GetPeakValue(float*)=0;
-};
-__CRT_UUID_DECL(IAudioMeterInformation,0xc02216f6,0x8c67,0x4b5b,0x9d,0x00,0xd0,0x08,0xe7,0x3e,0x00,0x64)
-#endif
-#include <wrl/client.h>
 #include <algorithm>
 namespace lunarion {
-using Microsoft::WRL::ComPtr;
 struct Widgets::State {
     ULONG_PTR token{};
-    ComPtr<IAudioMeterInformation> meter;
-    ULONGLONG retry{};
     WORD minute=61;
-    float peak{};
     std::vector<BYTE> bytes;
     ~State() { if(token) Gdiplus::GdiplusShutdown(token); }
 };
 Widgets::Widgets(): state_(std::make_unique<State>()) {}
 Widgets::~Widgets()=default;
 const BYTE* Widgets::data() const {return state_->bytes.data();}
-float Widgets::level() {
-    auto& s=*state_;
-    if (!s.meter && GetTickCount64()>=s.retry) {
-        s.retry=GetTickCount64()+5000;
-        ComPtr<IMMDeviceEnumerator> devices;
-        ComPtr<IMMDevice> audio;
-        if(SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_ALL,IID_PPV_ARGS(&devices))) &&
-           SUCCEEDED(devices->GetDefaultAudioEndpoint(eRender,eMultimedia,&audio)))
-            audio->Activate(__uuidof(IAudioMeterInformation),CLSCTX_ALL,nullptr,reinterpret_cast<void**>(s.meter.GetAddressOf()));
-    }
-    float v=0;
-    if(s.meter && FAILED(s.meter->GetPeakValue(&v))) s.meter.Reset();
-    s.peak=std::max(s.peak*.88f,v);
-    return s.peak;
-}
 bool Widgets::refresh(const Look& look,bool force) {
     auto& s=*state_;
     SYSTEMTIME time{};
