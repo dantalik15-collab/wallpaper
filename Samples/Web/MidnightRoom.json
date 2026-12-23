@@ -1,0 +1,11 @@
+{
+  "name":"Midnight Room","author":"Lunarion","entry":"MidnightRoom.html","mouse":true,
+  "properties":{
+    "rain":{"type":"slider","label":"Сила дождя","min":0,"max":100,"value":65},
+    "lamp":{"type":"boolean","label":"Настольная лампа","value":true},
+    "light":{"type":"color","label":"Свет лампы","value":"#ff9842"},
+    "clock":{"type":"boolean","label":"Часы","value":true},
+    "sky":{"type":"color","label":"Цвет неба","value":"#b55ca5"},
+    "response":{"type":"boolean","label":"Свет следует за курсором","value":true}
+  }
+}

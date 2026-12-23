@@ -23,10 +23,11 @@ namespace Lunarion
             ? name : Path.GetFileNameWithoutExtension(FileName);
         public string Origin => Bundled ? "Коллекция Lunarion" : "Мои обои";
         public string Format => Path.GetExtension(FileName).TrimStart('.').ToUpperInvariant();
+        public bool IsWeb => Format=="HTML" || Format=="HTM";
         public bool IsScene => Format == "LUNAR";
         public bool IsGif => Format == "GIF";
         public bool IsStill => Format == "PNG" || Format == "JPG" || Format == "JPEG" || Format == "WEBP";
-        public string Kind => IsScene ? "Сцена" : IsStill ? "Изображение" : IsGif ? "GIF" : "Видео";
+        public string Kind => IsWeb ? "HTML" : IsScene ? "Сцена" : IsStill ? "Изображение" : IsGif ? "GIF" : "Видео";
         public BitmapSource Cover { get; private set; }
         public string Resolution { get; private set; } = "—";
         public string Rate { get; private set; } = "—";
@@ -66,6 +67,23 @@ namespace Lunarion
             try
             {
                 var length = new FileInfo(FullPath).Length;
+                if(IsWeb)
+                {
+                    // Do not run imported JavaScript to populate the library.
+                    string poster=Path.ChangeExtension(FullPath,".png");
+                    BitmapSource coverImage=null;
+                    if(File.Exists(poster))
+                    {
+                        try {coverImage=LoadStill(poster,limit,out _,out _);}
+                        catch { /* A cover is optional. */ }
+                    }
+                    return ()=>{
+                        Loaded=true; Cover=coverImage; Issue=null;
+                        Resolution="Адаптивное"; Rate="Задаёт страница"; Duration="WebView2";
+                        Size=$"{length/1024.0:0.0} КиБ";
+                        Changed();
+                    };
+                }
                 var variant=Variant.Read(FullPath);
                 BitmapSource StyledCover(BitmapSource fallback)
                 {
@@ -207,7 +225,9 @@ namespace Lunarion
             ["Moonlake.mp4"] = "Лунное озеро", ["Sunset.mp4"] = "Закат",
             ["Tokyo.mp4"] = "Токио", ["Depths.mp4"] = "Глубина", ["Forest.mp4"] = "Тихий лес",
             ["Mars.mp4"] = "Марс", ["Lighthouse.mp4"] = "Маяк", ["Aurora.mp4"] = "Полярная ночь",
-            ["Temple.mp4"] = "Осенний храм", ["Neon.lunar"]="Неоновый перевал"
+            ["Temple.mp4"] = "Осенний храм", ["Neon.lunar"]="Неоновый перевал",
+            [@"Web\CosmicRift.html"]="Cosmic Rift", [@"Web\NeonPulse.html"]="Neon Pulse",
+            [@"Web\MidnightRoom.html"]="Midnight Room"
         };
         readonly string file;
         readonly DataContractJsonSerializer json = new DataContractJsonSerializer(typeof(LibraryData));
@@ -223,7 +243,7 @@ namespace Lunarion
             {
                 try
                 {
-                    bool upgrade;
+                    int edition;
                     using (var stream = File.OpenRead(file))
                     {
                         var legacy = stream.ReadByte() == '[';
@@ -232,7 +252,7 @@ namespace Lunarion
                             ? new LibraryData { Items = (List<Entry>)new DataContractJsonSerializer(typeof(List<Entry>)).ReadObject(stream) }
                             : (LibraryData)json.ReadObject(stream);
                         if (data?.Items == null) throw new SerializationException();
-                        upgrade=data.Edition<5;
+                        edition=data.Edition;
                         if (data.Shelves != null)
                             Shelves.AddRange(data.Shelves.Where(s => s?.Files != null && !string.IsNullOrWhiteSpace(s.Name)));
                         foreach (var entry in data.Items)
@@ -241,7 +261,12 @@ namespace Lunarion
                             if (ValidPath(entry.FullPath) && Find(entry.FullPath) == null) Items.Add(entry);
                         }
                     }
-                    if(upgrade) { Add(Path.Combine(Samples,"Neon.lunar")); Save(); }
+                    if(edition<6)
+                    {
+                        if(edition<5) Add(Path.Combine(Samples,"Neon.lunar"));
+                        foreach(var name in Titles.Keys.Where(n=>n.EndsWith(".html"))) Add(Path.Combine(Samples,name));
+                        Save();
+                    }
                     return;
                 }
                 catch (Exception e) when (!(e is IOException || e is UnauthorizedAccessException))
@@ -256,7 +281,7 @@ namespace Lunarion
                 if (File.Exists(Path.Combine(Samples, name))) Items.Add(new Entry { FileName = name, Bundled = true });
         }
 
-        public const string Extensions = "*.mp4;*.m4v;*.mov;*.wmv;*.avi;*.webm;*.mkv;*.jpg;*.jpeg;*.png;*.webp;*.gif;*.lunar";
+        public const string Extensions = "*.mp4;*.m4v;*.mov;*.wmv;*.avi;*.webm;*.mkv;*.jpg;*.jpeg;*.png;*.webp;*.gif;*.lunar;*.html;*.htm";
         static readonly HashSet<string> Supported = new HashSet<string>(Extensions.Split(';').Select(x => x.Substring(1)),
                                                                       StringComparer.OrdinalIgnoreCase);
         public static bool ValidPath(string path) => !string.IsNullOrWhiteSpace(path) && path.Length > 3 &&
@@ -271,9 +296,8 @@ namespace Lunarion
             path = Path.GetFullPath(path);
             var existing = Find(path);
             if (existing != null) return existing;
-            bool sample = string.Equals(Path.GetDirectoryName(path), Samples, StringComparison.OrdinalIgnoreCase)
-                && Titles.ContainsKey(Path.GetFileName(path));
-            var item = new Entry { FileName = sample ? Path.GetFileName(path) : path, Bundled = sample };
+            var sample=Titles.Keys.FirstOrDefault(name=>string.Equals(Path.Combine(Samples,name),path,StringComparison.OrdinalIgnoreCase));
+            var item = new Entry { FileName = sample ?? path, Bundled = sample!=null };
             Items.Insert(0, item);
             return item;
         }
@@ -281,7 +305,7 @@ namespace Lunarion
         public void Save()
         {
             var temp = file + ".tmp";
-            using (var stream = File.Create(temp)) json.WriteObject(stream, new LibraryData { Edition=5, Items = Items, Shelves = Shelves });
+            using (var stream = File.Create(temp)) json.WriteObject(stream, new LibraryData { Edition=6, Items = Items, Shelves = Shelves });
             if (File.Exists(file)) File.Replace(temp, file, null);
             else File.Move(temp, file);
         }

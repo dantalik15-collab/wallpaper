@@ -18,3 +18,9 @@ foreach ($page in (Get-ChildItem "$Folder/Samples/Web/*.html")) {
     if ($proc.ExitCode) { throw "WebView2 test failed on $page ($($proc.ExitCode))" }
 }
 Get-Content "$checks/web.txt"
+Copy-Item 'build/windows/Release/scene_test.exe' "$Folder/webcheck.exe"
+Push-Location $Folder
+try {
+    & ./webcheck.exe --web
+    if ($LASTEXITCODE) { throw 'WebView2 desktop integration failed' }
+} finally { Pop-Location }

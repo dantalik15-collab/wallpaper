@@ -3,6 +3,7 @@
 #include <cstdlib>
 #ifdef _WIN32
 #include "scene.h"
+#include "web.h"
 #include <objbase.h>
 #include <fstream>
 #endif
@@ -21,6 +22,39 @@ static Buffer config(int type, int mask) {
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"Scene check failed: %s\n",#x); return 1; } } while(false)
 #ifdef _WIN32
 int main(int argc, char** argv) {
+    if (argc==2 && std::strcmp(argv[1],"--web")==0) {
+        // An isolated host in place of Explorer. Exercise the same process,
+        // cross-process child HWND, pause and teardown as the desktop.
+        auto host=CreateWindowW(L"STATIC",L"",WS_POPUP|WS_VISIBLE,0,0,800,450,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+        CHECK(host);
+        wchar_t file[MAX_PATH]{};
+        CHECK(GetFullPathNameW(L"Samples\\Web\\CosmicRift.html",MAX_PATH,file,nullptr));
+        WebPlayer web;
+        CHECK(isWeb(file) && web.open(host,file));
+        auto pumpUntil=[](auto condition,ULONGLONG ms){
+            auto end=GetTickCount64()+ms;
+            while(GetTickCount64()<end) {
+                MSG msg{};
+                while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)) {TranslateMessage(&msg);DispatchMessageW(&msg);}
+                if(condition()) return true;
+                MsgWaitForMultipleObjects(0,nullptr,FALSE,20,QS_ALLINPUT);
+            }
+            return false;
+        };
+        HANDLE child=OpenProcess(SYNCHRONIZE,FALSE,HandleToULong(GetPropW(host,L"Lunarion.Web.Pid")));
+        CHECK(child);
+        CHECK(pumpUntil([&]{return web.poll()!=0;},45000) && web.poll()==1);
+        for(int state : {2,1,2}) {
+            web.pause(state==1);
+            CHECK(pumpUntil([&]{return HandleToLong(GetPropW(host,L"Lunarion.Web.State"))==state;},7000));
+        }
+        web.close();
+        DestroyWindow(host);
+        CHECK(pumpUntil([&]{return WaitForSingleObject(child,0)==WAIT_OBJECT_0;},8000));
+        CloseHandle(child);
+        std::puts("WebView2 child started, paused, resumed and exited with its parent surface");
+        return 0;
+    }
     if (argc==2 && std::strcmp(argv[1],"--variant")==0) {
         wchar_t path[MAX_PATH]{};
         auto n=GetFullPathNameW(L"Сцена.lunar",MAX_PATH,path,nullptr);

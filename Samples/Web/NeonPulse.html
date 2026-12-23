@@ -1,0 +1,77 @@
+<!doctype html>
+<title>Neon Pulse</title>
+<style>*{margin:0}body{background:#03030e;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas></canvas>
+<script>
+const c=document.querySelector('canvas'),g=c.getContext('2d',{alpha:false}),pi=Math.PI,tau=2*pi;
+let last=0,t=0,paused=false,audio={bands:Array(26).fill(0),bass:0,mid:0,treble:0},halo;
+const dust=Array.from({length:620},()=>[Math.random()*tau,Math.random(),Math.random()]);
+window.drawn=0;
+Lunarion.settings.onChange(s=>{window.options=s;halo=null});
+Lunarion.audio.onUpdate(v=>audio=v);
+Lunarion.playback.onChange(v=>paused=v.paused);
+onresize=()=>{c.width=Math.min(innerWidth,1920);c.height=c.width*innerHeight/innerWidth;halo=null};onresize();
+function light(x,y,r,col){
+ const f=g.createRadialGradient(x,y,0,x,y,r);
+ f.addColorStop(0,col+'55');f.addColorStop(.42,col+'19');f.addColorStop(1,col+'00');
+ g.fillStyle=f;g.fillRect(x-r,y-r,r*2,r*2);
+}
+function frame(now){
+ requestAnimationFrame(frame);if(paused||!window.options||now-last<32)return;
+ const dt=Math.min(.06,(now-last)*.001);last=now;t+=dt;
+ const w=c.width,h=c.height,k=Math.min(w/1300,h/870),s=options;
+ const gain=s.enableMusic?s.gain/100:0, bass=Math.min(1,audio.bass*gain),hi=audio.treble*gain;
+ const r=s.radius*1.85+34*bass;
+ g.fillStyle='#040410';g.fillRect(0,0,w,h);
+ g.save();g.translate(w/2,h/2);g.scale(k,k);g.globalCompositeOperation='lighter';
+ const grad=g.createLinearGradient(-r,-100,r,100);
+ grad.addColorStop(0,s.cold);grad.addColorStop(.5,'#8448ff');grad.addColorStop(1,s.warm);
+ light(-r*.92,-65,590,s.cold);light(r*.92,55,590,s.warm);
+ if(s.dust){
+  for(const [a,b,z] of dust){
+   let f=(b+t*(.015+.06*z))%1,d=r+f*780+z*hi*75,x=Math.cos(a)*d,y=Math.sin(a)*d;
+   g.globalAlpha=(.15+z*.74)*(1-f);g.strokeStyle=x>0?s.warm:s.cold;g.lineWidth=.5+z*1.9;
+   g.beginPath();g.moveTo(x,y);g.lineTo(x*(1+.009*z+.034*hi*z),y*(1+.009*z+.034*hi*z));g.stroke();
+  }
+ }
+ g.globalAlpha=1;g.strokeStyle=grad;
+ // Thin orbital filaments frame a spectrum that reacts only to measured bands.
+ for(let j=0;j<26;j++){
+  g.beginPath();
+  for(let i=0;i<=250;i++){
+   let a=i*tau/250,f=t*.84+j*.065;
+   let b=r+24+Math.sin(a*4-f)*(20+11*Math.sin(f))+Math.sin(a*7+f*2)*(9+j*.35)
+    +Math.cos(a*2+f)*27+Math.cos(a*12+2*t)*hi*18;
+   g.lineTo(Math.cos(a)*b,Math.sin(a)*b);
+  }
+  g.closePath();g.lineWidth=j%8===0?2.2:1.15;g.globalAlpha=.27+.55*(j%8===0);g.stroke();
+ }
+ g.globalAlpha=1;
+ for(let i=0;i<156;i++){
+  const a=i*tau/156,band=Math.min(25,Math.floor(Math.abs(i-78)/3)),v=Math.min(1,audio.bands[band]*gain);
+  if(v<.015)continue;
+  const x=Math.sin(a),y=-Math.cos(a);
+  g.beginPath();g.moveTo(x*(r+82),y*(r+82));g.lineTo(x*(r+82+v*114),y*(r+82+v*114));
+  g.lineWidth=4;g.strokeStyle=grad;g.stroke();
+ }
+ g.globalCompositeOperation='source-over';
+ const fill=g.createRadialGradient(0,0,r*.35,0,0,r*.93);
+ fill.addColorStop(0,'#020411');fill.addColorStop(.8,'#07091b');fill.addColorStop(1,'#151739');
+ g.fillStyle=fill;g.beginPath();g.arc(0,0,r*.93,0,tau);g.fill();
+ g.lineWidth=3;g.shadowBlur=18;g.shadowColor=s.cold;g.stroke();
+ g.shadowBlur=0;g.lineWidth=1;g.strokeStyle='#ffffff';
+ g.beginPath();g.arc(0,0,r*.92,0,tau);g.stroke();
+ g.globalCompositeOperation='lighter';g.strokeStyle=grad;
+ for(let j=0;j<36;j++){
+  g.beginPath();g.globalAlpha=.38;g.lineWidth=1.6;
+  for(let i=-130;i<=130;i++){
+   let env=(1-(i/130)**2),f=t*1.8+j*.067;
+   let y=env*(Math.sin(i*.039+f)*(.25+j*.025)+Math.cos(i*.077-f)*.46)*(r*.18+audio.mid*gain*22);
+   g.lineTo(i*r/146,y);
+  }
+  g.stroke();
+ }
+ g.restore();window.drawn++;
+}
+requestAnimationFrame(frame);
+</script>

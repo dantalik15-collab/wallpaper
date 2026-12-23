@@ -60,6 +60,7 @@ namespace Lunarion
                     {
                         if(!Attached()) {Shutdown();return;}
                         session.PauseRequested=GetProp(parent,"Lunarion.Web.Pause").ToInt64()==1;
+                        if(ready) SetProp(parent,"Lunarion.Web.State",new IntPtr(session.Paused ? 1 : 2));
                     }
                     if(GetTickCount64()-last>(ready ? 15000 : 40000)) Fail(new TimeoutException("Страница не отвечает."));
                 };

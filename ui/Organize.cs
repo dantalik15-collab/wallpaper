@@ -79,7 +79,7 @@ namespace Lunarion
         void FilterItems(object sender, RoutedEventArgs e)
         {
             var menu = new Choices(Filter);
-            foreach (var type in new[] { null, "Видео", "Изображение", "GIF", "Сцена" })
+            foreach (var type in new[] { null, "Видео", "Изображение", "GIF", "Сцена", "HTML" })
                 menu.Add((type == kind ? "✓  " : "") + (type ?? "Все типы"), () =>
                 {
                     kind = type; ApplyFilterStyle(); Scroller.ScrollToTop(); Rebuild();

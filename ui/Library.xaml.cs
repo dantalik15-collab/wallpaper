@@ -228,13 +228,15 @@ namespace Lunarion
             Adapt();
             if (entry == null) return;
             UpdateFavorite();
+            WebHint.Visibility=ShowIf(entry.IsWeb);
+            PreviewButton.ToolTip=entry.IsWeb ? "Веб-предпросмотр в отдельном окне" : "Предпросмотр";
             EditScene.Visibility = ShowIf(entry.IsStill || entry.IsScene);
             EditScene.Content = entry.IsScene ? "Редактировать сцену" : "Оживить изображение";
             bool playable = !entry.IsStill || Variant.Read(entry.FullPath)!=null;
             PreviewButton.Visibility = ShowIf(playable);
             RemoveButton.Visibility = ShowIf(!entry.Bundled);
             LoadVisible();
-            if (playable && drawer && AutoPreview.IsChecked == true && !playing && section != "Settings") previewTimer.Start();
+            if (!entry.IsWeb && playable && drawer && AutoPreview.IsChecked == true && !playing && section != "Settings") previewTimer.Start();
         }
         void UpdateFavorite()
         {
@@ -330,7 +332,7 @@ namespace Lunarion
                 var entry = catalog.Add(path);
                 if (entry != null) first = entry;
             }
-            if (first == null) { Notify("Выберите локальное изображение или видео."); return; }
+            if (first == null) { Notify("Выберите локальный файл обоев."); return; }
             selected = first;
             kind = null;
             drawer = true;
@@ -390,7 +392,7 @@ namespace Lunarion
                 : catalog.Find(active)?.Title ?? Path.GetFileNameWithoutExtension(active);
             EngineState.Text = !connected ? "Нет связи с ядром" : status.HasFlag(Status.Failed) ? "Ошибка воспроизведения"
                 : !video ? "Обои отключены" : released ? "Плеер выгружен" : paused ? "Пауза вручную"
-                : status.HasFlag(Status.Battery) ? "Пауза · батарея" : status.HasFlag(Status.Paused) ? "Автопауза" : ready ? (status.HasFlag(Status.Cycling) ? "Плейлист" : "Воспроизведение") : "Подготовка видео";
+                : status.HasFlag(Status.Battery) ? "Пауза · батарея" : status.HasFlag(Status.Paused) ? "Автопауза" : ready ? (status.HasFlag(Status.Cycling) ? "Плейлист" : "Воспроизведение") : "Подготовка обоев";
             EngineState.Foreground = ready && !status.HasFlag(Status.Paused)
                 ? Brushes.MediumAquamarine : (Brush)FindResource("Muted");
             PauseButton.IsEnabled = video && !released;
@@ -469,10 +471,23 @@ namespace Lunarion
             try { Registry.SetValue(PreferencesKey, "AutoPreview", AutoPreview.IsChecked == true ? 1 : 0); }
             catch (Exception ex) { Notify(ex.Message); }
         }
+        void OpenWeb(bool fullscreen)
+        {
+            try
+            {
+                using(var child=Process.Start(new ProcessStartInfo(
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Lunarion.Web.exe")) {
+                    Arguments=(fullscreen ? "--preview " : "--settings ")+"\""+selected.FullPath+"\"",
+                    UseShellExecute=false
+                })) {}
+            }
+            catch(Exception ex) {Notify("Не удалось запустить Lunarion.Web. "+ex.Message);}
+        }
         void CustomizeClick(object sender, RoutedEventArgs e)
         {
             StopMovie();
             if (selected==null || !File.Exists(selected.FullPath)) { Notify("Файл недоступен."); return; }
+            if(selected.IsWeb) {OpenWeb(false);return;}
             try
             {
                 var dialog = new Personalize(selected) { Owner=this };
@@ -503,6 +518,7 @@ namespace Lunarion
         {
             if (selected == null || closed || !drawer || section == "Settings" || WindowState == WindowState.Minimized) return;
             if (!File.Exists(selected.FullPath)) { Notify("Файл недоступен."); return; }
+            if(selected.IsWeb) {OpenWeb(false);return;}
             playing = true;
             if (selected.IsScene || Variant.Read(selected.FullPath)!=null)
             {
@@ -541,6 +557,7 @@ namespace Lunarion
         {
             if (selected == null || !File.Exists(selected.FullPath)) { Notify("Файл недоступен."); return; }
             StopMovie();
+            if(selected.IsWeb) {OpenWeb(true);return;}
             var player = new MediaElement { IsMuted = true, LoadedBehavior = MediaState.Manual, Stretch = Stretch.Uniform };
             var view = new Window { Owner = this, Background = Brushes.Black, WindowStyle = WindowStyle.None,
                 ResizeMode = ResizeMode.NoResize, WindowState = WindowState.Maximized, Content = player, ShowInTaskbar = false };

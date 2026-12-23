@@ -46,11 +46,16 @@ namespace Lunarion
                     using (var file = File.Create(Path.Combine(directory, name + ".png"))) encoder.Save(file);
                 }
 
-                Check(cards.Count == 10 && selected != null, "Bundled wallpapers");
+                Check(cards.Count == 13 && selected != null, "Bundled wallpapers");
                 for (int i = 0; i < 250 && (decoding || !selected.Loaded); i++) await Task.Delay(100);
                 foreach (var item in catalog.Items)
                 {
                     if (!item.Loaded) (await Task.Run(item.Decode))();
+                    if (item.IsWeb)
+                    {
+                        Check(item.Cover!=null && item.Kind=="HTML" && item.Duration=="WebView2",item.Title+" HTML cover");
+                        continue;
+                    }
                     if (item.IsScene)
                     {
                         Check(item.Cover!=null && item.Duration=="00:30" && item.Rate.StartsWith("30"),item.Title+" "+item.Issue);
@@ -95,11 +100,11 @@ namespace Lunarion
                 Check(Unload.IsChecked == true && seconds == 10 && Delay.IsEnabled, "Balance profile");
                 string test = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Lunarion-Test.mp4");
                 ImportPaths(new[] { test, test, "bad.txt" });
-                Check(cards.Count == 11 && selected.FullPath == test, "Import with duplicate");
+                Check(cards.Count == 14 && selected.FullPath == test, "Import with duplicate");
                 Remove(this, null);
-                Check(cards.Count == 10 && File.Exists(test), "Remove without deleting video");
+                Check(cards.Count == 13 && File.Exists(test), "Remove without deleting video");
                 UndoClick(this, null);
-                Check(cards.Count == 11, "Undo");
+                Check(cards.Count == 14, "Undo");
                 var group = new Shelf { Name = "Ночь", Playlist = true, Seconds = 15 };
                 catalog.Shelves.Add(group);
                 Link(group,catalog.Items[1]);
@@ -115,6 +120,10 @@ namespace Lunarion
                 Link(group,selected);
                 Check(cards.Count == 1, "Remove from playlist");
                 OpenSection("All");
+                kind = "HTML";
+                Rebuild();
+                Check(cards.Count==3 && selected.IsWeb && WebHint.IsVisible,"HTML filter");
+                await Shot("html",1280,800);
                 kind = "Изображение";
                 Rebuild();
                 Check(cards.Count == 0, "Still image filter");
