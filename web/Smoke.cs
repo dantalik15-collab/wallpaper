@@ -17,8 +17,14 @@ namespace Lunarion
             await Task.Delay(850);
             var core=session.Core;
             Assert(await core.ExecuteScriptAsync("!!window.Lunarion && !!document.querySelector('canvas') && window.drawn>0")=="true","API and canvas");
-            if(package.Audio)
+            if(package.Audio && !package.Designed)
                 Assert(await core.ExecuteScriptAsync("window.audioReady && audio.bands.length===26 && Number.isFinite(audio.bass)")=="true","Audio API");
+            if(package.Designed)
+            {
+                Assert(await core.ExecuteScriptAsync("!!photo && s.clockX===28")=="true","packaged photo and clock");
+                Assert((await session.Capture()).Length>4000,"packaged rendering");
+                return;
+            }
             var first=await session.Capture();
             Assert(first.Length>4000,"Rendered preview");
             File.WriteAllBytes(Path.Combine(smoke,name+".png"),first);

@@ -1,0 +1,33 @@
+{
+  "name":"Новая сцена", "author":"Lunarion", "studio":1, "audio":true,
+  "properties":{
+    "sky":{"group":"Фон","label":"Небо","type":"color","value":"#090F2C"},
+    "horizon":{"group":"Фон","label":"Горизонт","type":"color","value":"#9862D8"},
+    "mountains":{"group":"Фон","label":"Горные хребты","type":"boolean","value":true},
+    "moon":{"group":"Фон","label":"Луна","type":"boolean","value":true},
+    "shade":{"group":"Фон","label":"Затемнение фона","type":"slider","min":0,"max":90,"value":10},
+    "lights":{"group":"Эффекты","label":"Полярное сияние","type":"boolean","value":true},
+    "lightColor":{"group":"Эффекты","label":"Цвет сияния","type":"color","value":"#4BF5D5"},
+    "lightPower":{"group":"Эффекты","label":"Яркость сияния","type":"slider","min":0,"max":100,"value":70},
+    "stars":{"group":"Эффекты","label":"Звёзды","type":"boolean","value":true},
+    "count":{"group":"Эффекты","label":"Число звёзд","type":"slider","min":10,"max":800,"value":350},
+    "snow":{"group":"Эффекты","label":"Снег","type":"boolean","value":false},
+    "speed":{"group":"Эффекты","label":"Скорость эффектов","type":"slider","min":0,"max":200,"value":65},
+    "enableMusic":{"group":"Музыка","label":"Реакция на музыку","type":"boolean","value":false},
+    "circle":{"group":"Музыка","label":"Замкнуть в кольцо","type":"boolean","value":true},
+    "gain":{"group":"Музыка","label":"Чувствительность","type":"slider","min":10,"max":200,"value":115},
+    "barSmoothing":{"group":"Музыка","label":"Плавность полосок","type":"slider","min":0,"max":100,"value":80},
+    "size":{"group":"Музыка","label":"Размер спектра","type":"slider","min":25,"max":150,"value":87},
+    "spectrumX":{"group":"Музыка","label":"Положение по горизонтали","type":"slider","min":0,"max":100,"value":50},
+    "spectrumY":{"group":"Музыка","label":"Положение по вертикали","type":"slider","min":0,"max":100,"value":45},
+    "cold":{"group":"Музыка","label":"Начало градиента","type":"color","value":"#48EFFF"},
+    "warm":{"group":"Музыка","label":"Конец градиента","type":"color","value":"#FF76DF"},
+    "clock":{"group":"Часы","label":"Показать время","type":"boolean","value":true},
+    "date":{"group":"Часы","label":"День недели и дата","type":"boolean","value":true},
+    "seconds":{"group":"Часы","label":"Показывать секунды","type":"boolean","value":false},
+    "ink":{"group":"Часы","label":"Цвет текста","type":"color","value":"#FFFFFF"},
+    "clockSize":{"group":"Часы","label":"Размер часов","type":"slider","min":25,"max":160,"value":88},
+    "clockX":{"group":"Часы","label":"Положение по горизонтали","type":"slider","min":0,"max":100,"value":50},
+    "clockY":{"group":"Часы","label":"Положение по вертикали","type":"slider","min":0,"max":100,"value":43}
+  }
+}

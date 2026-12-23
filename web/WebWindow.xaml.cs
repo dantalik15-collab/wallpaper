@@ -12,7 +12,7 @@ namespace Lunarion
         readonly bool standalone;
         bool full,paused;
         WindowState restore;
-        internal WebWindow(Package source,Session session,bool preview)
+        internal WebWindow(Package source,Session session,bool preview,Studio builder=null)
         {
             InitializeComponent();
             package=source; player=session; standalone=preview;
@@ -26,11 +26,13 @@ namespace Lunarion
                 Frame.Margin=!full && WindowState==WindowState.Maximized ? SystemParameters.WindowResizeBorderThickness : new Thickness();
                 player.PauseRequested=paused || WindowState==WindowState.Minimized;
             };
+            InitStudio(builder);
             Build();
             if(preview) Expand(null,null);
         }
         void Fit()
         {
+            PresetLabel.Visibility=Stage.ActualWidth<485 ? Visibility.Collapsed : Visibility.Visible;
             double w=Math.Max(1,Math.Min(Stage.ActualWidth,(Stage.ActualHeight-120)*16/9));
             Viewport.Width=full ? double.NaN : w;
             Viewport.Height=full ? double.NaN : w*9/16;
@@ -38,14 +40,17 @@ namespace Lunarion
         void Build()
         {
             Fields.Children.Clear();
+            if(section!=null) BuildSection();
             foreach(var pair in package.Options)
             {
                 var opt=pair.Value;
+                if(section!=null && opt.Group!=section) continue;
                 string key=pair.Key;
+                if(studio?.Picture.Length>0 && (key=="sky" || key=="horizon")) continue;
                 object val=package.Values[key];
                 var line=new DockPanel { Margin=new Thickness(0,12,0,7) };
                 var name=new TextBlock {Text=opt.Label,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap};
-                void Change(object v) {package.Values[key]=v;player.Refresh();}
+                void Change(object v) {package.Values[key]=v;changed=true;player.Refresh();}
                 FrameworkElement control;
                 Slider slider=null;
                 if(opt.Type=="boolean")
@@ -83,7 +88,7 @@ namespace Lunarion
             }
             void Hint(string text)=>Fields.Children.Add(new TextBlock {Text=text,Style=(Style)FindResource("Small"),Margin=new Thickness(0,17,0,0)});
             if(package.Options.Count==0) Hint("Автор страницы не добавил настраиваемых свойств.");
-            if(package.Audio) Hint("Спектр системного звука · 26 полос");
+            if(package.Audio && (section==null || section=="Музыка")) Hint("Спектр системного звука · 26 полос");
             if(package.Mouse) Hint("Сцена реагирует на положение курсора.");
         }
         internal void Ready() => SaveButton.IsEnabled=package.Options.Count>0;
@@ -94,6 +99,7 @@ namespace Lunarion
             if(!full) restore=WindowState;
             full=!full;
             Header.Visibility=Sidebar.Visibility=Caption.Visibility=Tools.Visibility=full ? Visibility.Collapsed : Visibility.Visible;
+            if(studio!=null) Presets.Visibility=full ? Visibility.Collapsed : Visibility.Visible;
             Stage.Margin=full ? new Thickness() : new Thickness(22,0,22,0);
             Grid.SetRow(Viewport,full?0:1);Grid.SetRowSpan(Viewport,full?3:1);
             ResizeMode=full ? ResizeMode.NoResize : ResizeMode.CanResize;
@@ -103,7 +109,9 @@ namespace Lunarion
         }
         void Keys(object sender,KeyEventArgs e)
         {
-            if(e.Key==Key.Escape) { if(full && !standalone) Expand(null,null); else Close(); }
+            if(saving){e.Handled=true;return;}
+            if(studio!=null && e.Key==Key.S && Keyboard.Modifiers==ModifierKeys.Control && SaveButton.IsEnabled) Save(sender,e);
+            else if(e.Key==Key.Escape) { if(full && !standalone) Expand(null,null); else Close(); }
             else if(e.Key==Key.Space) Toggle(null,null);
             else if(e.Key==Key.F11 && !standalone) Expand(null,null);
             else return;
@@ -114,9 +122,14 @@ namespace Lunarion
             paused=!paused; player.PauseRequested=paused;
             Pause.Content=paused ? "Продолжить" : "Пауза";
         }
-        void Reset(object s,RoutedEventArgs e) {package.Reset();Build();player.Refresh();}
-        void Save(object s,RoutedEventArgs e)
+        void Reset(object s,RoutedEventArgs e)
         {
+            if(studio!=null) {SetPreset(0);return;}
+            package.Reset();Build();player.Refresh();
+        }
+        async void Save(object s,RoutedEventArgs e)
+        {
+            if(studio!=null){await SaveDesign();return;}
             try {package.Save();Close();}
             catch(Exception ex) {Note.Text=ex.Message;}
         }

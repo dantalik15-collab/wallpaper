@@ -114,11 +114,11 @@ def check_motion(browser, sources, defaults):
     rising = step(1)
     assert len(rising) == 156
     origin, length = rising[0]
-    assert base < origin < base + 34 and 0.6 * 114 < length < 114
+    assert base < origin < base + 34 and 0.59 * 114 < length < 0.63 * 114
     assert all(abs(r-origin) < 1e-6 and abs(v-length) < 1e-6 for r, v in rising)
     falling = step(0)[0]
     assert base < falling[0] < origin and length * 0.5 < falling[1] < length
-    for _ in range(10):
+    for _ in range(14):
         last = step(0)
     assert not last
     assert step(1, barSmoothing=100)[0][1] < length

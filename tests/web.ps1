@@ -17,6 +17,12 @@ foreach ($page in (Get-ChildItem "$Folder/Samples/Web/*.html")) {
     if (Test-Path "$checks/web-error.txt") { Get-Content "$checks/web-error.txt" }
     if ($proc.ExitCode) { throw "WebView2 test failed on $page ($($proc.ExitCode))" }
 }
+foreach ($scene in @('--design', "$checks/Studio/Фото.html")) {
+    $proc = Start-Process "$Folder/Lunarion.Web.exe" -ArgumentList "--smoke `"$checks`" `"$scene`"" -PassThru
+    if (!$proc.WaitForExit(55000)) { $proc.Kill(); throw "Studio test timed out on $scene" }
+    if (Test-Path "$checks/web-error.txt") { Get-Content "$checks/web-error.txt" }
+    if ($proc.ExitCode) { throw "Studio test failed on $scene" }
+}
 Get-Content "$checks/web.txt"
 Copy-Item 'build/windows/Release/scene_test.exe' "$Folder/webcheck.exe"
 Push-Location $Folder

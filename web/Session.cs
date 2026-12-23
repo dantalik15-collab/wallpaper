@@ -121,6 +121,21 @@ namespace Lunarion
             timer.Start();
         }
         public void Refresh() {dirty=true;}
+        public async Task<byte[]> StudioCover()
+        {
+            // Wait for the last edit and any asynchronous image decode to be painted.
+            await Send(new {settings=package.Values});
+            for(int i=0;i<80;i++)
+            {
+                await Task.Delay(60);
+                if(await Core.ExecuteScriptAsync("window.rendered===true")=="true")
+                {
+                    await Task.Delay(70);
+                    return await Capture();
+                }
+            }
+            throw new IOException("Не удалось создать обложку. Проверьте изображение и предпросмотр.");
+        }
         public async Task<byte[]> Capture()
         {
             using(var buffer=new MemoryStream()) {

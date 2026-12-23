@@ -42,12 +42,15 @@ namespace Lunarion
                 desktop=a.Length==3 && a[0]=="--desktop";
                 if(a.Length==3 && a[0]=="--smoke" && Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")
                     smoke=a[1];
-                if(!desktop && smoke==null && (a.Length!=2 || (a[0]!="--preview" && a[0]!="--settings")))
+                bool designCheck=smoke!=null && a[2]=="--design";
+                bool design=designCheck || (a.Length>=1 && a.Length<=2 && a[0]=="--design");
+                if(!desktop && !design && smoke==null && (a.Length!=2 || (a[0]!="--preview" && a[0]!="--settings")))
                     throw new ArgumentException("Откройте HTML через библиотеку Lunarion.");
                 IntPtr parent=desktop ? new IntPtr(long.Parse(a[1])) : IntPtr.Zero;
                 int pid=Process.GetCurrentProcess().Id;
                 bool Attached()=>GetProp(parent,"Lunarion.Web.Pid").ToInt64()==pid;
-                var package=new Package(a[a.Length-1]);
+                var studio=design ? new Studio(a.Length==2 ? a[1] : null) : null;
+                var package=studio?.Scene ?? new Package(a[a.Length-1]);
                 session=new Session(package,desktop);
                 session.Failed+=err=>Dispatcher.BeginInvoke(new Action(()=>Fail(err)));
                 last=Milliseconds();
@@ -79,7 +82,7 @@ namespace Lunarion
                 }
                 else
                 {
-                    window=new WebWindow(package,session,a[0]=="--preview");
+                    window=new WebWindow(package,session,a[0]=="--preview",studio);
                     MainWindow=window;
                     window.Closed+=(s,args)=>{if(!done) Shutdown();};
                     window.Show();
@@ -90,7 +93,12 @@ namespace Lunarion
                 window?.Ready();
                 if(smoke!=null)
                 {
-                    await Check(package);
+                    if(designCheck)
+                    {
+                        try {await CheckStudio(studio,window);}
+                        finally {window.ClearTestChanges();}
+                    }
+                    else await Check(package);
                     Shutdown();
                 }
             } catch(Exception ex) {Fail(ex);}

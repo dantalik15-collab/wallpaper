@@ -144,7 +144,7 @@ namespace Lunarion
         {
             try
             {
-                Clipboard.SetText($"Lunarion 0.6.0 · {MeterStatus.Text}\nЦП\n{CpuText.Text}\n{MemoryTitle.Text}\n{MemText.Text}");
+                Clipboard.SetText($"Lunarion 0.7.0 · {MeterStatus.Text}\nЦП\n{CpuText.Text}\n{MemoryTitle.Text}\n{MemText.Text}");
                 Notify("Отчёт скопирован");
             }
             catch (ExternalException) { Notify("Буфер обмена занят. Попробуйте ещё раз."); }

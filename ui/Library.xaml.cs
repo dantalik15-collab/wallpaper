@@ -98,7 +98,7 @@ namespace Lunarion
             NavWidth.Width = new GridLength(compact ? 69 : 200);
             foreach (var b in Navigation.Children.OfType<Button>().Append(Preferences))
             {
-                b.Height = Frame.ActualHeight < 530 ? 36 : 43;
+                b.Height = Math.Min(43, Math.Max(30, (Frame.ActualHeight-26)/10-4));
                 var label = ((StackPanel)b.Content).Children[1];
                 label.Visibility = ShowIf(!compact);
                 b.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
@@ -230,8 +230,9 @@ namespace Lunarion
             UpdateFavorite();
             WebHint.Visibility=ShowIf(entry.IsWeb);
             PreviewButton.ToolTip=entry.IsWeb ? "Веб-предпросмотр в отдельном окне" : "Предпросмотр";
-            EditScene.Visibility = ShowIf(entry.IsStill || entry.IsScene);
-            EditScene.Content = entry.IsScene ? "Редактировать сцену" : "Оживить изображение";
+            bool design=entry.IsWeb && !entry.Bundled && HasStudioMarker(entry.FullPath);
+            EditScene.Visibility = ShowIf(entry.IsStill || entry.IsScene || design);
+            EditScene.Content = design ? "Открыть в конструкторе" : entry.IsScene ? "Редактировать сцену" : "Оживить изображение";
             bool playable = !entry.IsStill || Variant.Read(entry.FullPath)!=null;
             PreviewButton.Visibility = ShowIf(playable);
             RemoveButton.Visibility = ShowIf(!entry.Bundled);
@@ -277,16 +278,34 @@ namespace Lunarion
             Rebuild();
         }
         void Clear(object sender, RoutedEventArgs e) { Search.Clear(); Search.Focus(); }
+        static bool HasStudioMarker(string path)
+        {
+            // Read only the fixed header. Never execute scripts to classify a project.
+            try {
+                const string marker="<!doctype html><!-- Lunarion Studio 1 -->";
+                using(var input=new StreamReader(path))
+                {
+                    var prefix=new char[marker.Length];
+                    return input.ReadBlock(prefix,0,prefix.Length)==prefix.Length && new string(prefix)==marker;
+                }
+            } catch {return false;}
+        }
+        void NewDesign(object sender,RoutedEventArgs e)=>LaunchEditor(true,null);
         void Editor(object sender, RoutedEventArgs e)
         {
+            var item=selected;
+            if(sender==EditScene && item?.IsWeb==true) LaunchEditor(true,item.FullPath);
+            else LaunchEditor(false,item!=null && (item.IsScene || item.IsStill) ? item.FullPath : null);
+        }
+        void LaunchEditor(bool design,string file)
+        {
             StopMovie();
-            var item = selected;
-            var file = item != null && (item.IsScene || item.IsStill) ? item.FullPath : null;
-            var info = new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Lunarion.Editor.exe"))
+            var exe=design ? "Lunarion.Web.exe" : "Lunarion.Editor.exe";
+            var info = new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,exe))
             {
                 UseShellExecute = false, RedirectStandardOutput = true,
                 StandardOutputEncoding = System.Text.Encoding.UTF8,
-                Arguments = file == null ? "" : "\"" + file + "\""
+                Arguments = (design ? "--design " : "") + (file == null ? "" : "\"" + file + "\"")
             };
             try
             {
@@ -296,7 +315,7 @@ namespace Lunarion
                 {
                     string saved = line.Data;
                     if (saved == null) { editor.Dispose(); Dispatcher.BeginInvoke(new Action(() => --editors)); return; }
-                    if (!Catalog.ValidPath(saved) || !saved.EndsWith(".lunar",StringComparison.OrdinalIgnoreCase)) return;
+                    if (!Catalog.ValidPath(saved) || !saved.EndsWith(design ? ".html" : ".lunar",StringComparison.OrdinalIgnoreCase)) return;
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         if (closed || !File.Exists(saved)) return;

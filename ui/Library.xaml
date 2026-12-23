@@ -60,6 +60,9 @@
       <Button Style="{StaticResource Nav}" Click="Editor" Tag="Editor" ToolTip="Редактор">
        <StackPanel Orientation="Horizontal"><Path Stroke="{StaticResource Lav}" Data="M3,21 L5,15 L17,3 L21,7 L9,19 Z M14,6 L18,10 M3,6 H9 M6,3 V9 M15,19 H21 M18,16 V22"/><TextBlock Style="{StaticResource Label}" Text="Редактор" Foreground="{StaticResource Lav}"/></StackPanel>
       </Button>
+      <Button x:Name="NewWeb" Style="{StaticResource Nav}" Click="NewDesign" Tag="Studio" ToolTip="Создать HTML-обои">
+       <StackPanel Orientation="Horizontal"><Path Stroke="{StaticResource Lav}" Data="M3,5 H21 V19 H3 Z M3,9 H21 M9,14 H15 M12,11 V17"/><TextBlock Style="{StaticResource Label}" Text="HTML-обои" Foreground="{StaticResource Lav}"/></StackPanel>
+      </Button>
      </StackPanel>
      <Button x:Name="Preferences" Style="{StaticResource Nav}" DockPanel.Dock="Bottom" Click="Navigate" Tag="Settings" ToolTip="Настройки">
       <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Sliders}"/><TextBlock Style="{StaticResource Label}" Text="Настройки"/></StackPanel>
@@ -303,7 +306,7 @@
        </StackPanel>
       </DockPanel>
      </Border>
-     <TextBlock Text="Lunarion   ·   0.6.0   ·   Windows x64" Style="{StaticResource Small}" Margin="0,25,0,0"/>
+     <TextBlock Text="Lunarion   ·   0.7.0   ·   Windows x64" Style="{StaticResource Small}" Margin="0,25,0,0"/>
     </StackPanel>
    </ScrollViewer>
    <Border Grid.Column="1" x:Name="Notice" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="20,0,20,80"

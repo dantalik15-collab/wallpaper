@@ -14,24 +14,38 @@
     </StackPanel>
     <Image Source="lunarion.ico" Height="35" Width="35" Margin="15,0,9,0"/>
     <TextBlock Text="Lunarion" FontWeight="Bold" FontSize="20" VerticalAlignment="Center"/>
-    <TextBlock Text="Веб-обои" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="18,0"/>
+    <TextBlock x:Name="ModeLabel" Text="Веб-обои" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="18,0"/>
    </DockPanel>
   </Border>
   <Border DockPanel.Dock="Right" x:Name="Sidebar" Width="342" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
    <DockPanel Margin="20,18">
     <DockPanel DockPanel.Dock="Top">
      <Button Content="↺  Сбросить" Foreground="{StaticResource Lav}" DockPanel.Dock="Right" Click="Reset"/>
-     <TextBlock Text="Свойства обоев" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+     <TextBlock x:Name="PropertiesTitle" Text="Свойства обоев" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
     </DockPanel>
+    <Border DockPanel.Dock="Top" x:Name="TabBar" Visibility="Collapsed" CornerRadius="10" Background="#101019" Margin="0,10,0,4" Padding="3">
+     <UniformGrid x:Name="Tabs" Rows="1"/>
+    </Border>
     <StackPanel DockPanel.Dock="Bottom">
      <TextBlock x:Name="Note" Style="{StaticResource Small}" Text="Сохранённые изменения появятся на активном рабочем столе." Margin="0,12,0,16"/>
      <DockPanel><Button Style="{StaticResource Field}" Content="Отмена" Click="Exit" Margin="0,0,8,0"/>
       <Button x:Name="SaveButton" Style="{StaticResource Primary}" Content="Сохранить" Click="Save" IsEnabled="False"/></DockPanel>
     </StackPanel>
-    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Fields" Margin="0,12,8,0"/></ScrollViewer>
+    <ScrollViewer x:Name="FieldScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Fields" Margin="0,12,8,0"/></ScrollViewer>
    </DockPanel>
   </Border>
-  <Grid x:Name="Stage" Margin="22,0">
+  <DockPanel>
+   <Border x:Name="Presets" Visibility="Collapsed" DockPanel.Dock="Top" Padding="20,14" Background="#15151F" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+    <DockPanel>
+     <TextBlock x:Name="PresetLabel" Text="Шаблоны" VerticalAlignment="Center" Margin="0,0,14,0" Foreground="{StaticResource Muted}"/>
+     <UniformGrid Rows="1" MaxWidth="530" HorizontalAlignment="Left">
+      <Button Click="ChoosePreset" Tag="0" Margin="0,0,6,0" Style="{StaticResource Field}"><StackPanel Orientation="Horizontal"><Ellipse Fill="#61EFD2" Width="10" Height="10" Margin="0,0,8,0"/><TextBlock Text="Сияние"/></StackPanel></Button>
+      <Button Click="ChoosePreset" Tag="1" Margin="0,0,6,0" Style="{StaticResource Field}"><StackPanel Orientation="Horizontal"><Ellipse Fill="#BD88FF" Width="10" Height="10" Margin="0,0,8,0"/><TextBlock Text="Орбита"/></StackPanel></Button>
+      <Button Click="ChoosePreset" Tag="2" Style="{StaticResource Field}"><StackPanel Orientation="Horizontal"><Ellipse Fill="#FFA387" Width="10" Height="10" Margin="0,0,8,0"/><TextBlock Text="Закат"/></StackPanel></Button>
+     </UniformGrid>
+    </DockPanel>
+   </Border>
+   <Grid x:Name="Stage" Margin="22,0">
    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
    <DockPanel VerticalAlignment="Bottom" Margin="0,0,0,14" x:Name="Caption">
     <TextBlock DockPanel.Dock="Right" Text="HTML  ·  WebView2" Foreground="#91E3CD" VerticalAlignment="Center"/>
@@ -43,6 +57,7 @@
     <Button Style="{StaticResource Field}" x:Name="Pause" Click="Toggle" Content="Пауза" Width="115"/>
     <TextBlock x:Name="Credit" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="14,0" TextTrimming="CharacterEllipsis"/>
    </DockPanel>
-  </Grid>
+   </Grid>
+  </DockPanel>
  </DockPanel>
 </Window>

@@ -75,7 +75,7 @@ namespace Lunarion
             measuring=true;
             try {
                 string result=await Usage();
-                if(!done) MessageBox.Show(result+"\n\nДля точного замера закройте другие окна веб-обоев.\nCtrl+C — скопировать отчёт","Lunarion 0.6.0 · HTML");
+                if(!done) MessageBox.Show(result+"\n\nДля точного замера закройте другие окна веб-обоев.\nCtrl+C — скопировать отчёт","Lunarion 0.7.0 · HTML");
             }
             catch {if(!done) MessageBox.Show("Не удалось измерить нагрузку WebView2.","Lunarion");}
             finally {measuring=false;}

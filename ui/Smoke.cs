@@ -190,6 +190,12 @@ namespace Lunarion
                     OpenSection("All");
                     RestoreView();
                     Check(section=="Mine" && selected==scene && Search.Text=="Сцена" && kind=="Сцена","Restore library after idle");
+                    var design=Path.Combine(directory,"Studio","Фото.html");
+                    ImportPaths(new[]{design});
+                    var authored=selected;
+                    for(int i=0;!authored.Loaded && i<100;i++) await Task.Delay(50);
+                    Check(authored.IsWeb && authored.FullPath==design && authored.Cover!=null &&
+                        EditScene.Visibility==Visibility.Visible && NewWeb.IsVisible,"Studio cover and edit action");
                     OpenSection("Settings");
                     MeasureMinute(this,null);
                     Check(meterTimer.IsEnabled, "Minute sampling started");

@@ -10,7 +10,7 @@ namespace Lunarion
 {
     sealed class Option
     {
-        public string Type,Label;
+        public string Type,Label,Group;
         public int Min,Max;
         public object Default;
         public bool Accepts(object value)
@@ -28,14 +28,14 @@ namespace Lunarion
         public readonly Dictionary<string,Option> Options=new Dictionary<string,Option>();
         public readonly Dictionary<string,object> Values=new Dictionary<string,object>();
         public readonly Dictionary<string,byte[]> Resources=new Dictionary<string,byte[]>(StringComparer.Ordinal);
-        public readonly bool Audio,Mouse;
+        public readonly bool Audio,Mouse,Designed;
         public readonly JavaScriptSerializer Json=new JavaScriptSerializer {MaxJsonLength=65536,RecursionLimit=8};
         static readonly Dictionary<string,string> Types=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
             [".css"]="text/css",[".js"]="text/javascript",[".png"]="image/png",[".jpg"]="image/jpeg",
             [".jpeg"]="image/jpeg",[".webp"]="image/webp",[".woff2"]="font/woff2",[".gif"]="image/gif"
         };
         public static string Mime(string url)=>url==Page ? "text/html; charset=utf-8" : Types[Path.GetExtension(url)];
-        static byte[] Read(string path,int max)
+        internal static byte[] Read(string path,int max)
         {
             if((File.GetAttributes(path)&(FileAttributes.Directory|FileAttributes.ReparsePoint))!=0)
                 throw new InvalidDataException("Ссылки и папки недоступны в веб-обоях.");
@@ -64,7 +64,7 @@ namespace Lunarion
             if(v is T value) return value;
             throw new InvalidDataException("Проверьте поле "+key);
         }
-        public Package(string file)
+        public Package(string file,bool design=false)
         {
             var path=Path.GetFullPath(file);
             if(!Regex.IsMatch(path,@"^[A-Za-z]:\\[^:]+\.[Hh][Tt][Mm][Ll]?\z") ||
@@ -73,7 +73,9 @@ namespace Lunarion
             FileName=path;
             var root=Path.GetDirectoryName(path);
             var config=Path.ChangeExtension(path,".json");
-            var manifest=File.Exists(config) ? ReadJson(config) : new Dictionary<string,object>();
+            var manifest=design ? Studio.Manifest(Json) :
+                File.Exists(config) ? ReadJson(config) : new Dictionary<string,object>();
+            Designed=manifest.TryGetValue("studio",out var version) && Equals(version,1);
             Name=Get(manifest,"name",Path.GetFileNameWithoutExtension(path));
             Author=Get(manifest,"author","");
             Audio=Get(manifest,"audio",false);
@@ -86,7 +88,7 @@ namespace Lunarion
             {
                 if(!Regex.IsMatch(pair.Key,@"\A[a-zA-Z][a-zA-Z0-9_]{0,39}\z") || pair.Key=="constructor" || pair.Key=="prototype" ||
                    !(pair.Value is Dictionary<string,object> meta)) throw new InvalidDataException("Проверьте имя свойства.");
-                var opt=new Option {Label=Get(meta,"label",pair.Key),Type=Get(meta,"type",""),
+                var opt=new Option {Group=Designed ? Get(meta,"group","") : "",Label=Get(meta,"label",pair.Key),Type=Get(meta,"type",""),
                     Min=Get(meta,"min",0),Max=Get(meta,"max",100),Default=Get<object>(meta,"value",null)};
                 if(opt.Min>=opt.Max || opt.Min< -100000 || opt.Max>100000 || !opt.Accepts(opt.Default) || opt.Label.Length>80)
                     throw new InvalidDataException("Проверьте свойство "+pair.Key);
@@ -104,7 +106,7 @@ namespace Lunarion
                 remaining-=bytes.Length;
                 Resources.Add(Origin+name,bytes);
             }
-            var html=Encoding.UTF8.GetString(Read(path,4*1024*1024)).TrimStart('\uFEFF');
+            var html=design ? Studio.Html("") : Encoding.UTF8.GetString(Read(path,4*1024*1024)).TrimStart('\uFEFF');
             html=Regex.Replace(html,@"^\s*<!doctype\s+html\s*>","",RegexOptions.IgnoreCase);
             using(var input=new StreamReader(typeof(Package).Assembly.GetManifestResourceStream("bridge.js")))
                 Resources.Add(Page,Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8><script>"+input.ReadToEnd()+"</script>"+html));
@@ -112,7 +114,7 @@ namespace Lunarion
             foreach(char c in path.ToUpperInvariant()) hash=unchecked((hash^c)*1099511628211UL);
             SettingsPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Lunarion","Web",hash.ToString("x16")+".json");
-            Load();
+            if(design) Reset(); else Load();
         }
         public void Reset()
         {
