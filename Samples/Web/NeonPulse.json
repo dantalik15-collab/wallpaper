@@ -3,6 +3,7 @@
   "properties":{
     "enableMusic":{"type":"boolean","label":"Реакция на музыку","value":true},
     "gain":{"type":"slider","label":"Чувствительность","min":10,"max":200,"value":115},
+    "barSmoothing":{"type":"slider","label":"Плавность полосок","min":0,"max":100,"value":55},
     "radius":{"type":"slider","label":"Радиус кольца","min":60,"max":135,"value":100},
     "cold":{"type":"color","label":"Холодный неон","value":"#20ddfe"},
     "warm":{"type":"color","label":"Тёплый неон","value":"#fe309d"},

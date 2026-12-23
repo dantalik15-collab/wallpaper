@@ -4,7 +4,8 @@
 <canvas></canvas>
 <script>
 const c=document.querySelector('canvas'),g=c.getContext('2d',{alpha:false}),pi=Math.PI,tau=2*pi;
-let last=0,t=0,paused=false,audio={bands:Array(26).fill(0),bass:0,mid:0,treble:0};
+const silence={bands:Array(26).fill(0),bass:0,mid:0,treble:0};
+let last=0,t=0,paused=false,audio=silence;
 // Keep the full geometry. Only the distances along these rays change each frame.
 const dust=Array.from({length:620},()=>{
  const a=Math.random()*tau,offset=Math.random(),z=Math.random();
@@ -20,10 +21,31 @@ const spectrum=Array.from({length:156},(_,i)=>{
  return {x:Math.sin(a),y:-Math.cos(a),band:Math.min(25,Math.floor(Math.abs(i-78)/3))};
 });
 const envelope=Float64Array.from({length:261},(_,i)=>1-((i-130)/130)**2);
+// Only the outer bars use this envelope. Track their shared bass offset too,
+// otherwise the entire row still jumps when the centre reacts to a kick.
+const barLevels=new Float64Array(26);
+let barBass=0;
+function clearAudio(){
+ audio=silence;
+ barLevels.fill(0);
+ barBass=0;
+}
+function updateBars(dt,gain,bass,smoothing){
+ // Fast attack, slower release. Compute both weights once per rendered frame.
+ const rise=smoothing ? 1-Math.exp(-dt/(.045*smoothing)) : 1;
+ const fall=smoothing ? 1-Math.exp(-dt/(.120*smoothing)) : 1;
+ for(let i=0;i<barLevels.length;i++){
+  const target=Math.min(1,audio.bands[i]*gain),prev=barLevels[i];
+  const weight=target>prev ? rise : fall;
+  const level=weight===1 ? target : prev+(target-prev)*weight;
+  barLevels[i]=target===0 && level<.001 ? 0 : level;
+ }
+ barBass=smoothing ? barBass+(bass-barBass)*(bass>barBass ? rise : fall) : bass;
+}
 window.drawn=0;
-Lunarion.settings.onChange(s=>{window.options=s});
+Lunarion.settings.onChange(s=>{window.options=s;if(!s.enableMusic)clearAudio()});
 Lunarion.audio.onUpdate(v=>{audio=v;window.audioReady=true});
-Lunarion.playback.onChange(v=>paused=v.paused);
+Lunarion.playback.onChange(v=>{paused=v.paused;if(paused)clearAudio()});
 onresize=()=>{c.width=Math.min(innerWidth,1920);c.height=c.width*innerHeight/innerWidth};onresize();
 function light(x,y,r,col){
  const f=g.createRadialGradient(x,y,0,x,y,r);
@@ -65,11 +87,15 @@ function frame(now){
   g.closePath();g.lineWidth=j%8===0?2.2:1.15;g.globalAlpha=.27+.55*(j%8===0);g.stroke();
  }
  g.globalAlpha=1;
- for(const {x,y,band} of spectrum){
-  const v=Math.min(1,audio.bands[band]*gain);
-  if(v<.015)continue;
-  g.beginPath();g.moveTo(x*(r+82),y*(r+82));g.lineTo(x*(r+82+v*114),y*(r+82+v*114));
-  g.lineWidth=4;g.strokeStyle=grad;g.stroke();
+ if(gain){
+  updateBars(dt,gain,bass,s.barSmoothing/100);
+  const start=s.radius*1.85+34*barBass+82;
+  for(const {x,y,band} of spectrum){
+   const v=barLevels[band];
+   if(v<.015)continue;
+   g.beginPath();g.moveTo(x*start,y*start);g.lineTo(x*(start+v*114),y*(start+v*114));
+   g.lineWidth=4;g.strokeStyle=grad;g.stroke();
+  }
  }
  g.globalCompositeOperation='source-over';
  const fill=g.createRadialGradient(0,0,r*.35,0,0,r*.93);
