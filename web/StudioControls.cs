@@ -14,7 +14,7 @@ namespace Lunarion
     {
         Studio studio;
         string section;
-        bool changed,saving;
+        bool changed,saving,custom;
         internal void InitStudio(Studio builder)
         {
             studio=builder;
@@ -72,17 +72,17 @@ namespace Lunarion
         }
         internal void RefreshDesign()
         {
-            changed=true;
+            custom=changed=true;
             Heading.Text=studio.Title;
             Build();player.Refresh();
         }
         void ChoosePreset(object sender,RoutedEventArgs e)=>SetPreset(int.Parse((string)((Button)sender).Tag));
         void SetPreset(int index)
         {
-            if(changed && !Confirm("Заменить текущие настройки и фон выбранным шаблоном?"))return;
+            if(custom && !Confirm("Заменить текущие настройки и фон выбранным шаблоном?"))return;
             studio.Preset(index);
             section=index==0 ? "Фон" : "Музыка";
-            FieldScroll.ScrollToTop();RefreshDesign();
+            FieldScroll.ScrollToTop();RefreshDesign();custom=false;
         }
         async Task SaveDesign()
         {

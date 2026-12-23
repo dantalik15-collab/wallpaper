@@ -17,13 +17,21 @@ const clock=document.getElementById('clock'),time=document.getElementById('time'
 const calendar=new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long'});
 const pad=n=>String(n).padStart(2,'0');
 let clockTimer;
+function positionClock(){
+ if(clock.hidden)return;
+ const x=clock.offsetWidth/2+6,y=clock.offsetHeight/2+6;
+ clock.style.left=Math.max(x,Math.min(innerWidth-x,innerWidth*s.clockX/100))+'px';
+ clock.style.top=Math.max(y,Math.min(innerHeight-y,innerHeight*s.clockY/100))+'px';
+}
 function updateClock(){
  clearTimeout(clockTimer);
  if(!s || paused || !s.clock)return;
  const d=new Date();
  time.textContent=pad(d.getHours())+':'+pad(d.getMinutes())+(s.seconds?':'+pad(d.getSeconds()):'');
  date.textContent=s.date?calendar.format(d):'';
- clockTimer=setTimeout(updateClock,1000-d.getMilliseconds()+10);
+ positionClock();
+ const interval=s.seconds?1000:60000;
+ clockTimer=setTimeout(updateClock,interval-d.getTime()%interval+10);
 }
 const sky=document.createElement('canvas'),bg=sky.getContext('2d');
 const tau=2*Math.PI;
@@ -59,32 +67,61 @@ function backdrop(){
  bg.fillStyle='rgba(0,0,12,'+s.shade/100+')';bg.fillRect(0,0,w,h);
 }
 function resize(){
- const k=Math.min(devicePixelRatio,2560/innerWidth,1600/innerHeight);
+ // Keep native sampling through UHD, including portrait and ultrawide displays.
+ const k=Math.min(devicePixelRatio,Math.sqrt(3840*2160/(innerWidth*innerHeight)));
  w=sky.width=canvas.width=Math.max(1,Math.round(innerWidth*k));
  h=sky.height=canvas.height=Math.max(1,Math.round(innerHeight*k));
- u=Math.min(w,h);if(s){backdrop();invalidate()}
+ u=Math.min(w,h);if(s){positionClock();backdrop();invalidate()}
 }
 onresize=resize;resize();
+// Paint one column per ray. Blend the combined curtain with the sky once,
+// instead of asking the compositor to blend hundreds of overlapping paths.
+const curtain=document.createElement('canvas'),beam=curtain.getContext('2d');
+const rows=320,columns=420;
+// One shared opacity ramp, interpolated vertically to preserve subpixel motion.
+const ramp=new Float32Array(Math.ceil(.43*rows)+2);
+for(let i=1;i<ramp.length;i++){
+ const y=i/(ramp.length-1);
+ ramp[i]=y<.68?98*y/.68:y<.82?98+109*(y-.68)/.14:207*(1-y)/.18;
+}
+let pixels;
+curtain.height=rows;
 function aurora(){
+ const pad=Math.min(columns*2,Math.ceil(.16*h*columns/w)+1);
+ const span=columns+2*pad;
+ if(!pixels || curtain.width!==span){
+  curtain.width=span;pixels=beam.createImageData(span,rows);
+ }
+ const data=pixels.data;
+ data.fill(0);
  g.save();g.globalCompositeOperation='screen';
+ g.setTransform(w/columns,0,-.32*h/rows,h/rows,.16*h-pad*w/columns,0);
  for(let j=0;j<3;j++){
   const phase=t*.17+j*1.45;
-  const center=h*(.34+.1*j);
-  const grad=g.createLinearGradient(0,-h*.35,0,h*.08);
-  const col=j===1?s.horizon:s.lightColor;
-  grad.addColorStop(0,col+'00');grad.addColorStop(.68,col+'62');
-  grad.addColorStop(.82,col+'CF');grad.addColorStop(1,col+'00');
-  g.fillStyle=grad;
-  for(let i=-Math.ceil(48*h/w);i<420+Math.ceil(12*h/w);i++){
-   const x=i/420;
-   const y=center+h*(.12*Math.sin(6*x+phase)+.055*Math.cos(12*x-phase*1.5)+.035*Math.sin(16*x+phase*2));
-   const a=.5+.3*Math.sin(19*x-phase)+.15*Math.sin(55*x+phase)+dots[(i+8000)%800].z*.18;
-   g.globalAlpha=Math.min(1,s.lightPower*.007*a);
-   g.setTransform(1,0,-.32,1,w*x,y);
-   g.fillRect(0,-h*.35,w/420+.32,h*.43);
+  const center=.34+.1*j;
+
+  const color=parseInt((j===1?s.horizon:s.lightColor).slice(1),16);
+  const red=color>>16,green=(color>>8)&255,blue=color&255;
+  for(let i=0;i<curtain.width;i++){
+   const x=(i-pad)/columns;
+   const y=center+.12*Math.sin(6*x+phase)+.055*Math.cos(12*x-phase*1.5)+.035*Math.sin(16*x+phase*2);
+   const a=.5+.3*Math.sin(19*x-phase)+.15*Math.sin(55*x+phase)+dots[i%800].z*.18;
+   const strength=s.lightPower*.007*a;
+   const top=rows*(y-.35),start=Math.floor(top),f=top-start;
+   const end=Math.min(rows-start,ramp.length-1);
+   for(let k=Math.max(0,-start);k<end;k++){
+    const at=((start+k)*span+i)*4;
+    // Screen blending is associative. Accumulate the three lights on black.
+    const a=(ramp[k]*f+ramp[k+1]*(1-f))*strength/65025;
+    data[at]+=(255-data[at])*red*a;
+    data[at+1]+=(255-data[at+1])*green*a;
+    data[at+2]+=(255-data[at+2])*blue*a;
+    data[at+3]=255;
+   }
   }
-  g.resetTransform();
  }
+ beam.putImageData(pixels,0,0);
+ g.drawImage(curtain,0,0);
  g.restore();
 }
 const levels=new Float64Array(26),silent=new Float64Array(26);
@@ -139,7 +176,7 @@ function frame(now){
   }
   g.globalAlpha=1;
  }
- if(s.lights)aurora();
+ if(s.lights && s.lightPower)aurora();
  if(s.mountains){
   g.save();g.scale(w,h);
   layers.forEach((path,i)=>{
@@ -157,7 +194,7 @@ function frame(now){
  }
  if(s.enableMusic)spectrum(dt);
  window.drawn++;window.rendered=window.readyPhoto;
- if((s.speed && (s.stars || s.lights || s.snow)) || (s.enableMusic && levels.some(v=>v>0)))invalidate();
+ if((s.speed && (s.stars || (s.lights && s.lightPower) || s.snow)) || (s.enableMusic && levels.some(v=>v>0)))invalidate();
 }
 window.drawn=0;
 window.readyPhoto=true;
@@ -174,7 +211,6 @@ Lunarion.settings.onChange(v=>{
  }
  if(!s.enableMusic){levels.fill(0);audio=silent}
  clock.hidden=!s.clock;clock.style.color=s.ink;clock.style.fontSize=s.clockSize*.132+'vmin';
- clock.style.left=s.clockX+'%';clock.style.top=s.clockY+'%';
  updateClock();backdrop();invalidate();
 });
 Lunarion.audio.onUpdate(a=>{

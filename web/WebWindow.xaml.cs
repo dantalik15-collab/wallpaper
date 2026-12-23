@@ -50,7 +50,7 @@ namespace Lunarion
                 object val=package.Values[key];
                 var line=new DockPanel { Margin=new Thickness(0,12,0,7) };
                 var name=new TextBlock {Text=opt.Label,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap};
-                void Change(object v) {package.Values[key]=v;changed=true;player.Refresh();}
+                void Change(object v) {package.Values[key]=v;custom=changed=true;player.Refresh();}
                 FrameworkElement control;
                 Slider slider=null;
                 if(opt.Type=="boolean")

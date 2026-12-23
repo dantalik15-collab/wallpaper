@@ -5,7 +5,7 @@
  <WindowChrome.WindowChrome>
   <WindowChrome CaptionHeight="46" GlassFrameThickness="0" ResizeBorderThickness="6" CornerRadius="0" UseAeroCaptionButtons="False"/>
  </WindowChrome.WindowChrome>
- <DockPanel x:Name="Frame">
+ <DockPanel x:Name="Frame" Background="#0F0F18">
   <Border x:Name="Header" DockPanel.Dock="Top" Height="48" Background="#13131B" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
    <DockPanel>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
@@ -38,7 +38,7 @@
    <Border x:Name="Presets" Visibility="Collapsed" DockPanel.Dock="Top" Padding="20,14" Background="#15151F" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
     <DockPanel>
      <TextBlock x:Name="PresetLabel" Text="Шаблоны" VerticalAlignment="Center" Margin="0,0,14,0" Foreground="{StaticResource Muted}"/>
-     <UniformGrid Rows="1" MaxWidth="530" HorizontalAlignment="Left">
+     <UniformGrid x:Name="PresetButtons" Rows="1" MaxWidth="530" HorizontalAlignment="Left">
       <Button Click="ChoosePreset" Tag="0" Margin="0,0,6,0" Style="{StaticResource Field}"><StackPanel Orientation="Horizontal"><Ellipse Fill="#61EFD2" Width="10" Height="10" Margin="0,0,8,0"/><TextBlock Text="Сияние"/></StackPanel></Button>
       <Button Click="ChoosePreset" Tag="1" Margin="0,0,6,0" Style="{StaticResource Field}"><StackPanel Orientation="Horizontal"><Ellipse Fill="#BD88FF" Width="10" Height="10" Margin="0,0,8,0"/><TextBlock Text="Орбита"/></StackPanel></Button>
       <Button Click="ChoosePreset" Tag="2" Style="{StaticResource Field}"><StackPanel Orientation="Horizontal"><Ellipse Fill="#FFA387" Width="10" Height="10" Margin="0,0,8,0"/><TextBlock Text="Закат"/></StackPanel></Button>

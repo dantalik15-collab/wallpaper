@@ -23,24 +23,6 @@ namespace Lunarion
             var project=Path.Combine(folder,"Сияние.html");
             var cover=await session.StudioCover();
             Assert(cover.Length>4000 && window.Tabs.Children.Count==4,"preview and four sections");
-            // Render the live WPF controls and the separate web child surface.
-            using(var input=new MemoryStream(cover))
-            {
-                var poster=BitmapFrame.Create(input,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
-                var preview=new Image {Source=poster,Stretch=Stretch.Fill};
-                session.Surface.Children.Add(preview);
-                window.Frame.Width=1280;window.Frame.Height=760;
-                window.UpdateLayout();
-                var target=new RenderTargetBitmap(1280,760,96,96,PixelFormats.Pbgra32);
-                target.Render(window.Frame);
-                var encoder=new PngBitmapEncoder();
-                encoder.Frames.Add(BitmapFrame.Create(target));
-                using(var output=File.Create(Path.Combine(smoke,"studio.png"))) encoder.Save(output);
-                window.Frame.ClearValue(FrameworkElement.WidthProperty);
-                window.Frame.ClearValue(FrameworkElement.HeightProperty);
-                session.Surface.Children.Remove(preview);
-                window.UpdateLayout();
-            }
             studio.Export(project,cover);
             var created=new Package(project);
             Assert(created.Designed && created.Options.Count==28 && File.Exists(Path.ChangeExtension(project,".png")),"new HTML, manifest and cover");
@@ -49,8 +31,7 @@ namespace Lunarion
             Assert(collision && File.ReadAllBytes(Path.ChangeExtension(project,".png")).SequenceEqual(cover),"refuse overwrite");
             foreach(int i in new[]{1,2})
             {
-                ((Button)((System.Windows.Controls.Primitives.UniformGrid)
-                    ((DockPanel)window.Presets.Child).Children[1]).Children[i]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                ((Button)window.PresetButtons.Children[i]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await session.StudioCover();
                 Assert(await session.Core.ExecuteScriptAsync("s.enableMusic && s.circle==="+(i==1?"true":"false"))=="true","music preset "+i);
                 // The next preset must not open the confirmation dialog during CI.
@@ -65,10 +46,45 @@ namespace Lunarion
             var again=new Studio(copy);
             Assert(again.Editing && again.Picture!="" && Equals(again.Scene.Values["clockX"],28),"reopen photo project");
             window.ClearTestChanges();
+            // The runner's virtual display is narrower than a typical monitor.
+            // Arrange the real chrome offscreen with a captured WebView2 frame.
+            studio.Preset(0);
+            window.RefreshDesign();
+            window.ClearTestChanges();
+            ((Button)window.Tabs.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var host=new Canvas();
+            window.Content=null;
+            host.Children.Add(window.Frame);
+            window.Content=host;
+            using(var input=new MemoryStream(cover))
+            {
+                var poster=BitmapFrame.Create(input,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+                window.Viewport.Content=new Image {Source=poster,Stretch=Stretch.Fill};
+                async Task Shot(string name,int width,int height)
+                {
+                    window.Frame.Width=width;window.Frame.Height=height;
+                    await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    window.UpdateLayout();
+                    var target=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+                    target.Render(window.Frame);
+                    var corner=new byte[4];
+                    target.CopyPixels(new Int32Rect(width-8,height-8,1,1),corner,4,0);
+                    var save=window.SaveButton.TranslatePoint(new Point(),window.Frame);
+                    Assert(corner[3]==255 && save.X+window.SaveButton.ActualWidth<=width &&
+                        save.Y+window.SaveButton.ActualHeight<=height && window.Viewport.ActualWidth>300,
+                        "full controls "+name);
+                    var encoder=new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(target));
+                    using(var output=File.Create(Path.Combine(smoke,name+".png")))encoder.Save(output);
+                }
+                await Shot("studio",1280,760);
+                await Shot("studio-compact",800,540);
+                await Shot("studio-large",1920,1080);
+            }
         }
     }
     public partial class WebWindow
     {
-        internal void ClearTestChanges()=>changed=false;
+        internal void ClearTestChanges()=>custom=changed=false;
     }
 }
