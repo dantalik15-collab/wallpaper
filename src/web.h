@@ -15,6 +15,11 @@ class WebPlayer {
     HWND surface_{};
     HANDLE process_{};
     ULONGLONG started_{};
+    static ULONGLONG milliseconds() {
+        ULONGLONG ticks{};
+        QueryUnbiasedInterruptTime(&ticks); // exclude sleep and hibernation
+        return ticks/10000;
+    }
 public:
     bool active() const { return process_!=nullptr; }
     void pause(bool paused) {
@@ -35,7 +40,7 @@ public:
         CloseHandle(pi.hThread);
         process_=pi.hProcess;
         surface_=surface;
-        started_=GetTickCount64();
+        started_=milliseconds();
         pause(true);
         if (!SetPropW(surface,L"Lunarion.Web.Pid",ULongToHandle(pi.dwProcessId))) { close(); return false; }
         return true;
@@ -44,7 +49,7 @@ public:
     int poll() {
         if (WaitForSingleObject(process_,0)!=WAIT_TIMEOUT) return -1;
         auto stamp=reinterpret_cast<UINT_PTR>(GetPropW(surface_,L"Lunarion.Web.Tick"));
-        auto now=GetTickCount64();
+        auto now=milliseconds();
         if (now-(stamp ? stamp : started_)>(stamp ? 18000u : 45000u)) {
             TerminateProcess(process_,ERROR_TIMEOUT);
             return -2;

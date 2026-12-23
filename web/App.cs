@@ -13,7 +13,8 @@ namespace Lunarion
     {
         [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr GetProp(IntPtr hwnd,string name);
         [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool SetProp(IntPtr hwnd,string name,IntPtr value);
-        [DllImport("kernel32.dll")] static extern long GetTickCount64();
+        [DllImport("kernel32.dll")] static extern bool QueryUnbiasedInterruptTime(out long ticks);
+        static long Milliseconds() { QueryUnbiasedInterruptTime(out long ticks);return ticks/10000; }
         [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd,out RectI rect);
         [StructLayout(LayoutKind.Sequential)] struct RectI {public int L,T,R,B;}
         Session session;
@@ -49,10 +50,10 @@ namespace Lunarion
                 var package=new Package(a[a.Length-1]);
                 session=new Session(package,desktop);
                 session.Failed+=err=>Dispatcher.BeginInvoke(new Action(()=>Fail(err)));
-                last=GetTickCount64();
+                last=Milliseconds();
                 bool ready=false;
                 session.Alive+=()=>{
-                    last=GetTickCount64();
+                    last=Milliseconds();
                     if(desktop && Attached()) SetProp(parent,"Lunarion.Web.Tick",new IntPtr(last));
                 };
                 health.Tick+=(s,args)=>{
@@ -60,9 +61,10 @@ namespace Lunarion
                     {
                         if(!Attached()) {Shutdown();return;}
                         session.PauseRequested=GetProp(parent,"Lunarion.Web.Pause").ToInt64()==1;
+                        if(ready && RemoveProp(parent,"Lunarion.Web.Measure")!=IntPtr.Zero) Report();
                         if(ready) SetProp(parent,"Lunarion.Web.State",new IntPtr(session.Paused ? 1 : 2));
                     }
-                    if(GetTickCount64()-last>(ready ? 15000 : 40000)) Fail(new TimeoutException("Страница не отвечает."));
+                    if(Milliseconds()-last>(ready ? 15000 : 40000)) Fail(new TimeoutException("Страница не отвечает."));
                 };
                 health.Start();
                 WebWindow window=null;

@@ -4,13 +4,13 @@
 <canvas></canvas>
 <script>
 const c=document.querySelector('canvas'),g=c.getContext('2d',{alpha:false}),pi=Math.PI,tau=2*pi;
-let last=0,t=0,paused=false,audio={bands:Array(26).fill(0),bass:0,mid:0,treble:0},halo;
+let last=0,t=0,paused=false,audio={bands:Array(26).fill(0),bass:0,mid:0,treble:0};
 const dust=Array.from({length:620},()=>[Math.random()*tau,Math.random(),Math.random()]);
 window.drawn=0;
-Lunarion.settings.onChange(s=>{window.options=s;halo=null});
-Lunarion.audio.onUpdate(v=>audio=v);
+Lunarion.settings.onChange(s=>{window.options=s});
+Lunarion.audio.onUpdate(v=>{audio=v;window.audioReady=true});
 Lunarion.playback.onChange(v=>paused=v.paused);
-onresize=()=>{c.width=Math.min(innerWidth,1920);c.height=c.width*innerHeight/innerWidth;halo=null};onresize();
+onresize=()=>{c.width=Math.min(innerWidth,1920);c.height=c.width*innerHeight/innerWidth};onresize();
 function light(x,y,r,col){
  const f=g.createRadialGradient(x,y,0,x,y,r);
  f.addColorStop(0,col+'55');f.addColorStop(.42,col+'19');f.addColorStop(1,col+'00');

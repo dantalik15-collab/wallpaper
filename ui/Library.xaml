@@ -250,7 +250,7 @@
         <Button DockPanel.Dock="Right" x:Name="MeasureButton" Style="{StaticResource Field}" Content="Замерить" Click="MeasureClick" Margin="16,0,0,0"/>
         <StackPanel>
          <TextBlock Text="Диагностика ядра" FontSize="16" FontWeight="SemiBold"/>
-         <TextBlock Style="{StaticResource Small}" Margin="0,6,0,0" Text="За 3 секунды проверим нагрузку на ЦП, видеодекодер и память. Сначала примените обои."/>
+         <TextBlock Style="{StaticResource Small}" Margin="0,6,0,0" Text="Для HTML замер учитывает Lunarion.Web и WebView2. Для остальных обоев — ядро. Сначала примените обои."/>
         </StackPanel>
        </DockPanel>
       </StackPanel>
@@ -270,7 +270,7 @@
       <StackPanel>
        <DockPanel>
         <Button DockPanel.Dock="Right" x:Name="RunMeter" Click="MeasureMinute" Style="{StaticResource Primary}" Content="Запустить" Margin="12,0,0,0"/>
-        <TextBlock Style="{StaticResource Small}" VerticalAlignment="Center" x:Name="MeterStatus" Text="Раз в секунду измеряем ЦП и память каждого процесса. По завершении можно скопировать отчёт."/>
+        <TextBlock Style="{StaticResource Small}" VerticalAlignment="Center" x:Name="MeterStatus" Text="ЦП и память ядра и библиотеки. Для HTML используйте замер за 3 секунды выше."/>
        </DockPanel>
        <StackPanel x:Name="Charts" Visibility="Collapsed">
         <WrapPanel Margin="0,18,0,4">

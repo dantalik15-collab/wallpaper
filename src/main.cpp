@@ -462,7 +462,7 @@ class App {
     void startReport() {
         if (!ready_ || diagnostics_.active()) return;
         if (web_.active()) {
-            MessageBoxW(owner_,L"HTML · Microsoft Edge WebView2\nЗагрузка зависит от страницы. Учитывайте Lunarion.Web.exe и его дочерние процессы в Диспетчере задач.",L"Lunarion",MB_OK|MB_ICONINFORMATION);
+            SetPropW(desktop_.window(),L"Lunarion.Web.Measure",ULongToHandle(1));
             return;
         }
         diagnostics_.start(player_,scene_ ? &sceneFrames_ : nullptr);
