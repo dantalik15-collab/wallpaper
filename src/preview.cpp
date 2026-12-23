@@ -33,3 +33,16 @@ extern "C" __declspec(dllexport) HRESULT WINAPI SetLook(Scene* view,BYTE* data,i
     if(!view || !data || size<=0 || !look.parse({data,size_t(size)})) return E_INVALIDARG;
     return view->configure(look);
 } catch (...) {return E_FAIL;}
+
+// The HTML bridge receives only normalized band levels, never PCM samples.
+#include "loopback.h"
+extern "C" __declspec(dllexport) void* WINAPI WebBands(void* handle,float* levels) try {
+    auto source=static_cast<lunarion::Loopback*>(handle);
+    if (!levels) { delete source; return nullptr; }
+    if (!source) source=new lunarion::Loopback();
+    auto bars=source->read({});
+    std::copy(bars.begin(),bars.end(),levels);
+    return source;
+} catch (...) {
+    return handle;
+}

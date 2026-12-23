@@ -103,7 +103,7 @@ std::wstring resolveVideo(const std::wstring& path) {
     if (dot == std::wstring::npos) return {};
     if (!isPicture(path)) {
         bool supported = false;
-        for (const auto ext : {L".mp4",L".m4v",L".mov",L".wmv",L".avi",L".webm",L".mkv",L".lunar"})
+        for (const auto ext : {L".mp4",L".m4v",L".mov",L".wmv",L".avi",L".webm",L".mkv",L".lunar",L".html",L".htm"})
             if (!_wcsicmp(path.c_str() + dot, ext)) supported = true;
         if (!supported) return {};
     }

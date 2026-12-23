@@ -1,0 +1,11 @@
+{
+  "name":"Cosmic Rift","author":"Lunarion","entry":"CosmicRift.html",
+  "mouse":true,
+  "properties":{
+    "accent":{"label":"Цвет туманности","type":"color","value":"#7950ff"},
+    "speed":{"label":"Скорость вращения","type":"slider","min":0,"max":150,"value":32},
+    "density":{"label":"Звёзды","type":"slider","min":0,"max":100,"value":84},
+    "depth":{"label":"Параллакс","type":"slider","min":0,"max":100,"value":65},
+    "meteors":{"label":"Метеоры","type":"boolean","value":true}
+  }
+}

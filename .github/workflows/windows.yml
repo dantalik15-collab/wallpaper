@@ -39,6 +39,12 @@ jobs:
             artifacts/Lunarion/Lunarion.Media.dll
             artifacts/Lunarion/Lunarion.Editor.exe
             artifacts/Lunarion/Lunarion.Editor.exe.config
+            artifacts/Lunarion/Lunarion.Web.exe
+            artifacts/Lunarion/Lunarion.Web.exe.config
+            artifacts/Lunarion/Microsoft.Web.WebView2.*.dll
+            artifacts/Lunarion/WebView2-*.txt
+            artifacts/Lunarion/runtimes/win-x64/native/WebView2Loader.dll
+            artifacts/Lunarion/Samples/Web/
             artifacts/Lunarion/Samples/*.mp4
             artifacts/Lunarion/Samples/*.lunar
             artifacts/Lunarion/quickstart.md

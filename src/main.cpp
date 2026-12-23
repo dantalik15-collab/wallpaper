@@ -4,6 +4,7 @@
 #include "playlist.h"
 #include "picture.h"
 #include "scene.h"
+#include "web.h"
 #include "policy.h"
 #include "settings.h"
 
@@ -91,7 +92,7 @@ HRESULT pickVideo(HWND owner, std::wstring& path) {
     Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
     HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
     if (FAILED(hr)) return hr;
-    const COMDLG_FILTERSPEC filter{L"Обои", L"*.mp4;*.mov;*.m4v;*.wmv;*.webm;*.mkv;*.avi;*.png;*.jpg;*.jpeg;*.webp;*.gif;*.lunar"};
+    const COMDLG_FILTERSPEC filter{L"Обои", L"*.mp4;*.mov;*.m4v;*.wmv;*.webm;*.mkv;*.avi;*.png;*.jpg;*.jpeg;*.webp;*.gif;*.lunar;*.html;*.htm"};
     dialog->SetTitle(L"Lunarion — выбрать обои");
     dialog->SetOptions(FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
     dialog->SetFileTypes(1, &filter);
@@ -115,6 +116,7 @@ class App {
     HPOWERNOTIFY power_{};
     Desktop desktop_;
     Player player_;
+    WebPlayer web_;
     Picture picture_;
     std::unique_ptr<Scene> scene_;
     Look look_;
@@ -250,7 +252,7 @@ class App {
         if (pause_.locked || pause_.suspended || pause_.displayOff) return L"Экран неактивен";
         if (pause_.battery) return L"Пауза — питание от батареи";
         if (pause_.fullscreen) return L"Пауза — активное приложение";
-        return ready_ ? L"Воспроизведение" : L"Подготовка видео";
+        return ready_ ? L"Воспроизведение" : L"Подготовка обоев";
     }
 
     void updateTray() {
@@ -287,6 +289,7 @@ class App {
         fullscreen_.releaseAt = 0;
         deadline_ = 0;
         KillTimer(owner_, animationTimer);
+        web_.close();
         scene_.reset();
         if (wake_) { CloseHandle(wake_); wake_ = nullptr; }
         picture_.close();
@@ -324,7 +327,8 @@ class App {
             cancelReport(); // Do not label a mixed interval as playback or pause.
             const bool requested = pause_.paused();
             HRESULT hr = S_OK;
-            if (scene_) {
+            if (web_.active()) web_.pause(requested);
+            else if (scene_) {
                 lastFrame_ = nextFrame_ = Clock::now();
                 scene_->listen(!requested);
                 if (requested && wake_) CancelWaitableTimer(wake_);
@@ -366,7 +370,13 @@ class App {
             return;
         }
         SetWindowLongPtrW(desktop_.window(), GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
-        if (needsComposite()) {
+        if (isWeb(path_)) {
+            if (!web_.open(desktop_.window(),path_)) {
+                fail(L"Не удалось запустить Lunarion.Web.exe. Распакуйте сборку целиком.");
+                return;
+            }
+            ShowWindow(desktop_.window(), SW_SHOWNOACTIVATE);
+        } else if (needsComposite()) {
             auto next = std::make_unique<Scene>();
             auto hr = next->openSource(desktop_.window(),path_);
             if (SUCCEEDED(hr)) hr=next->configure(look_);
@@ -405,7 +415,7 @@ class App {
     void select(const std::wstring& input, bool restoring = false, bool cycling = false) {
         auto path = resolveVideo(input);
         if (path.empty()) {
-            if (!restoring) error(owner_, L"Выберите доступное изображение или видео.");
+            if (!restoring) error(owner_, L"Выберите доступный файл обоев.");
             else if (!quietStartup_) return;
             else {
                 failed_ = true;
@@ -451,6 +461,10 @@ class App {
 
     void startReport() {
         if (!ready_ || diagnostics_.active()) return;
+        if (web_.active()) {
+            MessageBoxW(owner_,L"HTML · Microsoft Edge WebView2\nЗагрузка зависит от страницы. Учитывайте Lunarion.Web.exe и его дочерние процессы в Диспетчере задач.",L"Lunarion",MB_OK|MB_ICONINFORMATION);
+            return;
+        }
         diagnostics_.start(player_,scene_ ? &sceneFrames_ : nullptr);
         if (!SetTimer(owner_, reportTimer, 3000, nullptr)) {
             diagnostics_.cancel();
@@ -614,7 +628,7 @@ class App {
                 const auto action = fullscreen_.update(pause_, foreground, now);
                 if (action == Transition::release) {
                     ++unloads_;
-                    resumeAt_ = scene_ ? sceneTime_ : player_.position();
+                    resumeAt_ = web_.active() ? 0 : scene_ ? sceneTime_ : player_.position();
                     const auto before = memorySnapshot();
                     clearSurface();
                     unloadReport_.begin(before, GetTickCount64());
@@ -624,6 +638,15 @@ class App {
             }
             if (!fullscreen_.released) {
                 if (!desktop_.valid()) attach();
+                else if (web_.active()) {
+                    int state=web_.poll();
+                    if (state<0) {
+                        fail(state==-2 ? L"Веб-обои не ответили вовремя и были остановлены." :
+                            L"Не удалось открыть HTML. Проверьте файлы обоев и установку Microsoft Edge WebView2 Runtime.");
+                        return;
+                    }
+                    if (!ready_ && state==1) markReady();
+                }
                 else if (deadline_ && now >= deadline_) {
                     playbackFailure(L"Истекло время ожидания видео.", {0, 0, HRESULT_FROM_WIN32(ERROR_TIMEOUT)});
                 }
@@ -641,7 +664,7 @@ class App {
     LRESULT libraryAction(HWND sender, const COPYDATASTRUCT* data) {
         if (!data || picking_ || !libraryWindow(sender, data->dwData == 1)) return FALSE;
         if (data->dwData==10 || data->dwData==11) {
-            if (!data->lpData || data->cbData>1048576 || path_.empty()) return FALSE;
+            if (isWeb(path_) || !data->lpData || data->cbData>1048576 || path_.empty()) return FALSE;
             Reader reader{Bytes(static_cast<const BYTE*>(data->lpData),data->cbData)};
             if (reader.number()!=static_cast<int>(path_.size())) return FALSE;
             auto bytes=reader.take(path_.size()*2);
@@ -779,7 +802,7 @@ class App {
                 app->picture_.draw(dc, bounds);
             }
             EndPaint(window, &paint);
-            if (app && app->ready_ && !app->scene_ && !app->picture_.active()) app->player_.repaint();
+            if (app && app->ready_ && !app->web_.active() && !app->scene_ && !app->picture_.active()) app->player_.repaint();
             return 0;
         }
         return DefWindowProcW(window, msg, w, l);
