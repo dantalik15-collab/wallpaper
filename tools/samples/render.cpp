@@ -5,12 +5,19 @@
 #include <cstring>
 using namespace std;
 const int W = 1280, H = 720, N = 192;
-unsigned char bg[H][W][3], frame[H][W][3];
+constexpr int width = 1920, height = 1080;
+constexpr double scale = double(width) / W;
+static_assert(width * H == height * W);
+unsigned char bg[height][width][3], frame[height][width][3];
 double randomUnit() { return rand() / double(RAND_MAX); }
 void draw(double x, double y, double radius, double light, double g, double b, bool ring = false) {
+    // Keep trajectories in the original coordinate system and rasterize at output resolution.
+    x *= scale;
+    y *= scale;
+    radius *= scale;
     int m = int(radius * 2) + 1;
-    for (int j = max(0, int(y) - m); j <= min(H - 1, int(y) + m); j++)
-        for (int i = max(0, int(x) - m); i <= min(W - 1, int(x) + m); i++) {
+    for (int j = max(0, int(y) - m); j <= min(height - 1, int(y) + m); j++)
+        for (int i = max(0, int(x) - m); i <= min(width - 1, int(x) + m); i++) {
             double d = ((i - x) * (i - x) + (j - y) * (j - y)) / (radius * radius);
             double q = light * (ring ? exp(-12 * (d - 1) * (d - 1)) * (0.65 - 0.25 * (j - y) / radius)
                                      : exp(-1.8 * d));
