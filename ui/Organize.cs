@@ -23,7 +23,7 @@ namespace Lunarion
             if (section == "History")
             {
                 history = Recent();
-                return history.Split('\n').Select(catalog.Find).Where(x => x != null);
+                return history.Split('\n').Select(catalog.Find).Where(x => x != null).Distinct();
             }
             if (!InShelf) return catalog.Items;
             return currentShelf?.Entries(catalog) ?? Enumerable.Empty<Entry>();

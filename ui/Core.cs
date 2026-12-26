@@ -33,6 +33,11 @@ namespace Lunarion
             using (Process.Start(new ProcessStartInfo(Exe, "--startup") { UseShellExecute = false })) {}
         }
 
+        public static bool FromThisFolder()
+        {
+            using (var process = ProcessForMeter()) return process != null;
+        }
+
         public static Process ProcessForMeter()
         {
             var target = Controller;

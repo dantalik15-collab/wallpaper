@@ -216,6 +216,7 @@ namespace Lunarion
         [DataMember] public List<Entry> Items;
         [DataMember] public List<Shelf> Shelves;
         [DataMember] public int Edition;
+        [DataMember] public string SamplesRoot;
     }
     sealed class Catalog
     {
@@ -235,50 +236,82 @@ namespace Lunarion
         public readonly List<Entry> Items = new List<Entry>();
         public bool Recovered { get; private set; }
 
-        public Catalog(string directory)
+        readonly SampleUpgrade upgrade;
+        const int edition = 7;
+
+        public Catalog(string directory, IEnumerable<string> recent = null)
         {
             Directory.CreateDirectory(directory);
             file = Path.Combine(directory, "library.json");
+            LibraryData data = null;
             if (File.Exists(file))
             {
                 try
                 {
-                    int edition;
                     using (var stream = File.OpenRead(file))
                     {
                         var legacy = stream.ReadByte() == '[';
                         stream.Position = 0;
-                        var data = legacy
+                        data = legacy
                             ? new LibraryData { Items = (List<Entry>)new DataContractJsonSerializer(typeof(List<Entry>)).ReadObject(stream) }
                             : (LibraryData)json.ReadObject(stream);
                         if (data?.Items == null) throw new SerializationException();
-                        edition=data.Edition;
-                        if (data.Shelves != null)
-                            Shelves.AddRange(data.Shelves.Where(s => s?.Files != null && !string.IsNullOrWhiteSpace(s.Name)));
-                        foreach (var entry in data.Items)
-                        {
-                            if (entry?.FileName == null || (entry.Bundled && !Titles.ContainsKey(entry.FileName))) continue;
-                            if (ValidPath(entry.FullPath) && Find(entry.FullPath) == null) Items.Add(entry);
-                        }
                     }
-                    if(edition<6)
-                    {
-                        if(edition<5) Add(Path.Combine(Samples,"Neon.lunar"));
-                        foreach(var name in Titles.Keys.Where(n=>n.EndsWith(".html"))) Add(Path.Combine(Samples,name));
-                        Save();
-                    }
-                    return;
                 }
                 catch (Exception e) when (!(e is IOException || e is UnauthorizedAccessException))
                 {
                     File.Move(file, file + "." + DateTime.UtcNow.Ticks + ".bak");
                     Recovered = true;
-                    Items.Clear();
-                    Shelves.Clear();
+                    data = null;
                 }
             }
-            foreach (var name in Titles.Keys)
-                if (File.Exists(Path.Combine(Samples, name))) Items.Add(new Entry { FileName = name, Bundled = true });
+            var entries = data?.Items ?? new List<Entry>();
+            upgrade = new SampleUpgrade(data?.SamplesRoot,entries.Select(e=>e?.FileName).Concat(recent ?? Array.Empty<string>()));
+            bool changed = data?.Edition != edition || data.SamplesRoot != Samples;
+            if (data == null)
+            {
+                foreach (var name in Titles.Keys)
+                    if (File.Exists(Path.Combine(Samples,name))) Items.Add(new Entry {FileName=name,Bundled=true});
+            }
+            else
+            {
+                foreach (var entry in entries)
+                {
+                    if (entry?.FileName == null || (entry.Bundled && !Titles.ContainsKey(entry.FileName))) continue;
+                    if (!ValidPath(entry.FullPath)) continue;
+                    bool original = entry.Bundled;
+                    if (!original && upgrade.Name(entry.FileName) is string name)
+                    {
+                        entry.FileName = name;
+                        entry.Bundled = true;
+                        changed = true;
+                    }
+                    var existing = Find(entry.FullPath);
+                    if (existing == null) Items.Add(entry);
+                    else
+                    {
+                        existing.Favorite |= entry.Favorite;
+                        if (!string.IsNullOrWhiteSpace(entry.Alias) && (original || string.IsNullOrWhiteSpace(existing.Alias)))
+                            existing.Alias = entry.Alias;
+                    }
+                }
+                if (data.Shelves != null)
+                    foreach (var shelf in data.Shelves.Where(s=>s?.Files!=null && !string.IsNullOrWhiteSpace(s.Name)))
+                    {
+                        var files = shelf.Files.Select(f=>upgrade.Name(f) ?? f).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                        changed |= !files.SequenceEqual(shelf.Files);
+                        shelf.Files = files;
+                        Shelves.Add(shelf);
+                    }
+                if (data.Edition<5) Add(Path.Combine(Samples,"Neon.lunar"));
+                if (data.Edition<6)
+                    foreach(var name in Titles.Keys.Where(n=>n.EndsWith(".html"))) Add(Path.Combine(Samples,name));
+            }
+            if (changed)
+            {
+                upgrade.TransferSettings();
+                Save(backup:true);
+            }
         }
 
         public const string Extensions = "*.mp4;*.m4v;*.mov;*.wmv;*.avi;*.webm;*.mkv;*.jpg;*.jpeg;*.png;*.webp;*.gif;*.lunar;*.html;*.htm";
@@ -288,10 +321,16 @@ namespace Lunarion
             path[1] == ':' && path[2] == '\\' && path.IndexOfAny(Path.GetInvalidPathChars()) == -1 &&
             Supported.Contains(Path.GetExtension(path));
 
-        public Entry Find(string path) => Items.FirstOrDefault(e => string.Equals(e.FullPath, path, StringComparison.OrdinalIgnoreCase));
+        public string Resolve(string path) => upgrade.Resolve(path);
+        public Entry Find(string path)
+        {
+            path = Resolve(path);
+            return Items.FirstOrDefault(e => string.Equals(e.FullPath, path, StringComparison.OrdinalIgnoreCase));
+        }
 
         public Entry Add(string path)
         {
+            path = Resolve(path);
             if (!ValidPath(path) || !File.Exists(path)) return null;
             path = Path.GetFullPath(path);
             var existing = Find(path);
@@ -302,11 +341,11 @@ namespace Lunarion
             return item;
         }
 
-        public void Save()
+        public void Save(bool backup=false)
         {
             var temp = file + ".tmp";
-            using (var stream = File.Create(temp)) json.WriteObject(stream, new LibraryData { Edition=6, Items = Items, Shelves = Shelves });
-            if (File.Exists(file)) File.Replace(temp, file, null);
+            using (var stream = File.Create(temp)) json.WriteObject(stream, new LibraryData { Edition=edition, SamplesRoot=Samples, Items = Items, Shelves = Shelves });
+            if (File.Exists(file)) File.Replace(temp, file, backup ? file+"."+DateTime.UtcNow.Ticks+".bak" : null);
             else File.Move(temp, file);
         }
     }

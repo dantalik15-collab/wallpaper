@@ -46,6 +46,7 @@ namespace Lunarion
                     using (var file = File.Create(Path.Combine(directory, name + ".png"))) encoder.Save(file);
                 }
 
+                UpgradeSmoke(directory,Check);
                 Check(cards.Count == 13 && selected != null, "Bundled wallpapers");
                 for (int i = 0; i < 250 && (decoding || !selected.Loaded); i++) await Task.Delay(100);
                 foreach (var item in catalog.Items)
@@ -61,7 +62,7 @@ namespace Lunarion
                         Check(item.Cover!=null && item.Duration=="00:30" && item.Rate.StartsWith("30"),item.Title+" "+item.Issue);
                         continue;
                     }
-                    Check(item.Cover != null && item.Resolution == "1280 × 720" &&
+                    Check(item.Cover != null && item.Resolution == "1920 × 1080" &&
                           item.Duration == "00:08" && item.Rate.StartsWith("24"), item.Title + " " + item.Issue);
                 }
                 Favorite(selected);

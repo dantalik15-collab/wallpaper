@@ -110,10 +110,7 @@ namespace Lunarion
             html=Regex.Replace(html,@"^\s*<!doctype\s+html\s*>","",RegexOptions.IgnoreCase);
             using(var input=new StreamReader(typeof(Package).Assembly.GetManifestResourceStream("bridge.js")))
                 Resources.Add(Page,Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8><script>"+input.ReadToEnd()+"</script>"+html));
-            ulong hash=14695981039346656037UL;
-            foreach(char c in path.ToUpperInvariant()) hash=unchecked((hash^c)*1099511628211UL);
-            SettingsPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Lunarion","Web",hash.ToString("x16")+".json");
+            SettingsPath=WebSettings.Location(path);
             if(design) Reset(); else Load();
         }
         public void Reset()

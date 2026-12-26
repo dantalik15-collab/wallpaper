@@ -83,7 +83,7 @@ namespace Lunarion
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Lunarion","Variants",hash.ToString("x16")+(slot==0?"":"-"+slot)+".bin");
         }
-        public static Variant Read(string path,int slot=0)
+        public static Variant Read(string path,int slot=0,bool updatedSample=false)
         {
             string location=Location(path,slot);
             if(!File.Exists(location)) return null;
@@ -92,8 +92,9 @@ namespace Lunarion
                 using(var r=new BinaryReader(File.OpenRead(location)))
                 {
                     if(r.BaseStream.Length>1048576 || r.ReadInt32()!=path.Length ||
-                        Encoding.Unicode.GetString(r.ReadBytes(path.Length*2))!=path ||
-                        r.ReadInt64()!=File.GetLastWriteTimeUtc(path).ToFileTimeUtc()) return null;
+                        Encoding.Unicode.GetString(r.ReadBytes(path.Length*2))!=path) return null;
+                    long stamp=r.ReadInt64();
+                    if(!updatedSample && stamp!=File.GetLastWriteTimeUtc(path).ToFileTimeUtc()) return null;
                     return Decode(r.ReadBytes((int)(r.BaseStream.Length-r.BaseStream.Position)));
                 }
             }

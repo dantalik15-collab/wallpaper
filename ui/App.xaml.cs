@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using Microsoft.Win32;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -37,11 +39,30 @@ namespace Lunarion
                         Shutdown();
                         return;
                     }
-                    Core.Start();
+                    if (Core.State().HasFlag(Status.Connected) && !Core.FromThisFolder())
+                    {
+                        MessageBox.Show("Запущена другая копия Lunarion. В её меню в трее выберите «Выйти из Lunarion», затем откройте эту версию снова.", "Lunarion");
+                        Shutdown();
+                        return;
+                    }
                 }
                 string directory = smoke ? e.Args[1] : Path.Combine(Environment.GetFolderPath(
                     Environment.SpecialFolder.LocalApplicationData), "Lunarion");
-                var window = new Library(new Catalog(directory), smoke);
+                const string key = @"HKEY_CURRENT_USER\Software\Lunarion";
+                var current = smoke ? null : Core.Current;
+                var history = smoke ? "" : Registry.GetValue(key,"History","") as string ?? "";
+                var recent = history.Split('\n');
+                var catalog = new Catalog(directory,recent.Concat(new[]{current}));
+                if (!smoke)
+                {
+                    // Rebind Registry paths before the player restores the previous desktop.
+                    var restored = catalog.Resolve(current);
+                    if (restored != current) Registry.SetValue(key,"LastVideo",restored);
+                    var mapped = string.Join("\n",recent.Select(catalog.Resolve).Distinct(StringComparer.OrdinalIgnoreCase));
+                    if (mapped != history) Registry.SetValue(key,"History",mapped);
+                    Core.Start();
+                }
+                var window = new Library(catalog, smoke);
                 MainWindow = window;
                 if (smoke)
                 {
