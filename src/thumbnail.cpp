@@ -1,6 +1,7 @@
 // Loaded only by the library. Read one video frame on a background MTA thread.
 #include <windows.h>
 #include <mfapi.h>
+#include <mferror.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #include <wrl/client.h>
@@ -42,10 +43,22 @@ HRESULT extract(const wchar_t* path, Info& info, BYTE* pixels, UINT limit) {
     CHECK_HR(format->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video));
     CHECK_HR(format->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32));
     CHECK_HR(reader->SetCurrentMediaType(video, nullptr, format.Get()));
-    CHECK_HR(reader->GetCurrentMediaType(video, &actual));
-    UINT32 width{}, height{};
-    CHECK_HR(MFGetAttributeSize(actual.Get(), MF_MT_FRAME_SIZE, &width, &height));
-    if (!width || !height || width > 8192 || height > 8192) return E_INVALIDARG;
+    // For 1080p the decoder may announce 1088 storage rows on the first
+    // sample. Only copy the visible image, but address bottom-up rows using
+    // the negotiated buffer size and stride, as in Feed::readFrame.
+    const UINT32 width = info.width, height = info.height;
+    UINT32 columns{}, rows{};
+    auto refreshFormat = [&]() -> HRESULT {
+        actual.Reset();
+        CHECK_HR(reader->GetCurrentMediaType(video, &actual));
+        GUID subtype{};
+        CHECK_HR(actual->GetGUID(MF_MT_SUBTYPE, &subtype));
+        CHECK_HR(MFGetAttributeSize(actual.Get(), MF_MT_FRAME_SIZE, &columns, &rows));
+        if (subtype != MFVideoFormat_RGB32 || columns < width || rows < height ||
+            columns - width > 31 || rows - height > 31) return MF_E_INVALIDMEDIATYPE;
+        return S_OK;
+    };
+    CHECK_HR(refreshFormat());
     if (info.seconds > 2) {
         PROPVARIANT pos{};
         pos.vt = VT_I8;
@@ -56,7 +69,8 @@ HRESULT extract(const wchar_t* path, Info& info, BYTE* pixels, UINT limit) {
     for (int i = 0; i < 12 && !sample; ++i) {
         DWORD flags{};
         CHECK_HR(reader->ReadSample(video, 0, nullptr, &flags, nullptr, &sample));
-        if (flags & (MF_SOURCE_READERF_ERROR | MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED)) return E_FAIL;
+        if (flags & MF_SOURCE_READERF_ERROR) return E_FAIL;
+        if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) CHECK_HR(refreshFormat());
         if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
     }
     if (!sample) return E_FAIL;
@@ -67,17 +81,21 @@ HRESULT extract(const wchar_t* path, Info& info, BYTE* pixels, UINT limit) {
     LONG stride{};
     if (SUCCEEDED(buffer.As(&surface))) {
         CHECK_HR(surface->Lock2D(&row, &stride));
+        if (!row || std::abs(static_cast<long long>(stride)) < width * 4) {
+            surface->Unlock2D();
+            return E_FAIL;
+        }
     } else {
         stride = static_cast<LONG>(MFGetAttributeUINT32(actual.Get(), MF_MT_DEFAULT_STRIDE,
-                                                       static_cast<UINT32>(-static_cast<LONG>(width * 4))));
+                                                       static_cast<UINT32>(-static_cast<LONG>(columns * 4))));
         DWORD bytes{};
         CHECK_HR(buffer->Lock(&row, nullptr, &bytes));
         const auto pitch = std::abs(static_cast<long long>(stride));
-        if (pitch < width * 4 || pitch * height > bytes) {
+        if (pitch < width * 4 || pitch * rows > bytes) {
             buffer->Unlock();
             return E_FAIL;
         }
-        if (stride < 0) row += pitch * (height - 1);
+        if (stride < 0) row += pitch * (rows - 1);
     }
     const UINT side = std::max(width, height);
     info.thumbWidth = std::max(1u, width * limit / side);
